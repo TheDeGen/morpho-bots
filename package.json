@@ -13,12 +13,12 @@
       "@opentelemetry/api": "1.9.1",
       "@loglayer/transport-betterstack": "2.2.0",
       "@loglayer/transport-http": "2.3.0",
-      "@morpho-org/blue-sdk": "6.7.0",
-      "@morpho-org/blue-sdk-viem": "5.4.0",
+      "@morpho-org/blue-sdk": "8.6.0",
+      "@morpho-org/blue-sdk-viem": "7.8.0",
       "@morpho-org/lint-config": "1.0.2",
-      "@morpho-org/midnight-sdk": "1.3.0",
-      "@morpho-org/morpho-ts": "2.10.0",
-      "@morpho-org/viem-dlc": "0.0.19",
+      "@morpho-org/midnight-sdk": "2.11.0",
+      "@morpho-org/morpho-ts": "4.7.0",
+      "@morpho-org/viem-dlc": "0.0.22",
       "@noble/curves": "1.9.1",
       "@types/node": "24.7.0",
       "esbuild": "0.28.1",
@@ -30,12 +30,12 @@
       "loglayer": "9.3.0",
       "openapi-fetch": "0.17.0",
       "openapi-typescript": "^7.13.0",
+      "oxc-parser": "0.162.0",
       "oxfmt": "0.79.0",
       "oxlint": "1.94.0",
       "oxlint-tsgolint": "7.0.2008",
       "semver": "7.8.6",
       "solc": "0.8.35",
-      "soltag": "^0.0.17",
       "tsx": "4.22.0",
       "typescript": "6.0.2",
       "viem": "2.58.8",
@@ -45,7 +45,8 @@
     }
   },
   "scripts": {
-    "build": "bun run --cwd packages/contracts build",
+    "build": "bun run --cwd packages/contracts build && bun run generate:lenses",
+    "generate:lenses": "bun run --filter './bots/*' --if-present generate:lenses",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "knip": "knip",
@@ -62,6 +63,7 @@
   },
   "devDependencies": {
     "@morpho-org/lint-config": "catalog:",
+    "@morpho-org/viem-dlc": "catalog:",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "husky": "catalog:",
@@ -78,7 +80,8 @@
   "overrides": {
     "@redocly/openapi-core>js-yaml": "4.3.3",
     "@slack/socket-mode>ws": "8.23.0",
-    "@slack/web-api>axios": "1.21.0",
+    "@slack/web-api>axios": "1.22.0",
+    "@slack/web-api>form-data": "4.0.7",
     "execa>cross-spawn": "7.1.2",
     "lint-staged>tinyexec": "1.4.0",
     "minimatch>brace-expansion": "2.1.8",
@@ -90,9 +93,6 @@
     "node": "^24.14.1"
   },
   "packageManager": "bun@1.4.5",
-  "patchedDependencies": {
-    "soltag@0.0.17": "patches/soltag@0.0.17.patch"
-  },
   "trustedDependencies": [
     "esbuild"
   ]

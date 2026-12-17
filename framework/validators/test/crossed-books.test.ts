@@ -39,7 +39,7 @@ const take = (
     start: 0n,
     expiry: 2_000_000_000n,
     tick: buy ? 20n : 10n,
-    group: `0x${'66'.repeat(32)}`,
+    group: `0x${'66'.repeat(32)}` as const,
     callback: zeroAddress,
     callbackData: '0x' as Hex,
     receiverIfMakerIsSeller: buy ? zeroAddress : MAKER,

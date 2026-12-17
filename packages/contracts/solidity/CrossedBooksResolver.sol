@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity ^0.8.25;
 
-// Kept self-contained because soltag compiles this file without an import callback. These structs
-// mirror the deployed Midnight interface vendored in interfaces/IMidnight.sol.
+// These structs mirror the deployed Midnight interface vendored in interfaces/IMidnight.sol.
 struct CrossedBooksCollateralParams {
     address token;
     uint256 lltv;

@@ -1,29 +1,43 @@
-import type { Address } from 'viem';
-import type { Abi, Hex } from 'viem';
+import type { Address, Hex, StateOverride } from 'viem';
 
 import { getChainAddresses } from '@morpho-org/blue-sdk';
+import { mapLensResults } from '@morpho-org/viem-dlc/actions';
+import { DETERMINISTIC_DEPLOYMENT_PROXY, withLenses } from '@morpho-org/viem-dlc/solidity';
 import { base, createDeploylessClient, rpcEndpoints } from '@repo/kit';
 import { advanceRateAtTarget } from '@repo/utils';
 import {
+  concat,
   decodeFunctionResult,
   encodeAbiParameters,
+  encodeDeployData,
   encodeFunctionData,
   getAddress,
+  getContractAddress,
   keccak256,
   parseUnits,
   toHex,
+  zeroHash,
 } from 'viem';
 import { call, getStorageAt } from 'viem/actions';
 import { describe, expect, it } from 'vitest';
 
-import { readVaultV1Lens, VaultV1ReallocationLens } from '../../src/state/lens.sol';
-import { VaultV1AccrualReferenceLens } from './reference-lens.sol';
+import { lenses } from '../../generated/lenses.js';
+import { readVaultV1Snapshots } from '../../src/vault-data';
+import { VaultV1AccrualReferenceLens } from '../generated/index.js';
 
 // Compare the projection to real `Morpho.accrueInterest` at one block, without shared math.
-// The pinned Base Gauntlet USDC Prime fixture spans multiple IRMs and isn't the fee
-// recipient. CI needs only its existing `RPC_URL_8453`.
+// The pinned Base vaults span several IRMs and loan assets, and none is the fee recipient.
+// CI needs only its existing `RPC_URL_8453`.
 
+/** Gauntlet USDC Prime: the fixture the fee and fee-recipient cases override. */
 const VAULT = getAddress('0xeE8F4eC5672F09119b96Ab6fB59C27E1b7e44b61');
+const VAULTS = [
+  VAULT,
+  getAddress('0xc1256Ae5FF1cf2719D4937adb3bbCCab2E00A2Ca'), // Moonwell Flagship USDC
+  getAddress('0xbeeF010f9cb27031ad51e3333f9aF9C6B1228183'), // Steakhouse USDC
+  getAddress('0xa0E430870c4604CcfC7B38Ca7845B1FF653D0ff1'), // Moonwell Flagship ETH
+  getAddress('0x6b13c060F13Af1fdB319F52315BbbF3fb1D88844'), // Gauntlet WETH Core
+];
 const FORK_BLOCK = 51_600_000n;
 
 const RPC_URL = process.env.RPC_URL_8453?.trim();
@@ -32,65 +46,59 @@ const EOA = getAddress(`0x${'11'.repeat(20)}`);
 
 const describeFork = RPC_URL ? describe : describe.skip;
 
+const makeV1Client = () =>
+  createDeploylessClient({ chain: base, endpoints: rpcEndpoints(base, RPC_URL) }).extend(
+    withLenses(lenses),
+  );
+
+const { blue: morpho, adaptiveCurveIrm } = getChainAddresses(base.id);
+
 describeFork('vault-v1 read-only accrual equals onchain accrual', () => {
-  it('matches the reference lens on every sizing field', async () => {
-    const rpcUrl = RPC_URL as string;
-    const vault = VAULT;
-    const blockNumber = FORK_BLOCK;
+  it('matches the reference lens on every sizing field of every vault', async () => {
+    const client = makeV1Client();
+    const args = VAULTS.map((vault) => ({ vault, eoa: EOA }));
 
-    const client = createDeploylessClient({ chain: base, endpoints: rpcEndpoints(base, rpcUrl) });
-    const { morpho, adaptiveCurveIrm } = getChainAddresses(base.id);
-
-    const projected = (
-      await readVaultV1Lens(
-        client,
-        { morpho, adaptiveCurveIrm },
-        {
-          vaults: [{ vault, eoa: EOA }],
-          at: {
-            blockNumber,
-          },
-        },
-      )
-    ).get(vault.toLowerCase());
-
-    // The reference is `nonpayable`, so viem's `readContract` rejects it at the type level and the
-    // envelope could never carry it. A plain deployless `call` has no `policy` sentinel, so
-    // viem-dlc forwards it unchanged and Blue's own accrual runs inside the `eth_call`.
-    const reference = await readReferenceLens(
-      client,
-      { morpho, adaptiveCurveIrm },
-      { vault, blockNumber },
-    );
-
-    expect(projected).toBeDefined();
-    expect(reference.markets.length).toBeGreaterThan(0);
-    expect(projected?.markets).toHaveLength(reference.markets.length);
-
-    expect(projected?.owner).toBe(reference.owner);
-    expect(projected?.curator).toBe(reference.curator);
-    expect(projected?.isAllocator).toBe(reference.isAllocator);
+    const page = await readVaultV1Snapshots(client, {
+      args,
+      contracts: { morpho, adaptiveCurveIrm },
+      blockNumber: FORK_BLOCK,
+    });
+    const projected = mapLensResults(args, page, { key: ({ vault }) => vault });
 
     let accruedMarkets = 0;
-    reference.markets.forEach((want, i) => {
-      const got = projected?.markets[i];
-      expect(got, `market ${i}`).toBeDefined();
-      expect(got?.id, `market ${i} id`).toBe(want.id);
-      // Every field reallocation sizing reads. `totalSupplyShares` is what fee dilution moves, and
-      // `vaultAssets` is derived from both totals — a wrong fee share shows up here first.
-      expect(got?.totalSupplyAssets, `market ${i} totalSupplyAssets`).toBe(want.totalSupplyAssets);
-      expect(got?.totalSupplyShares, `market ${i} totalSupplyShares`).toBe(want.totalSupplyShares);
-      expect(got?.totalBorrowAssets, `market ${i} totalBorrowAssets`).toBe(want.totalBorrowAssets);
-      expect(got?.vaultAssets, `market ${i} vaultAssets`).toBe(want.vaultAssets);
-      expect(got?.cap, `market ${i} cap`).toBe(want.cap);
-      // The one value that moved offchain. The reference's `rateAtTarget` is what Blue's own
-      // `borrowRate` advanced it to, so this checks `advanceRateAtTarget` against the chain rather
-      // than against itself — without it the client-side advance is the only unverified step left.
-      expect(got ? advanceRateAtTarget(got) : undefined, `market ${i} rateAtTarget`).toBe(
-        want.rateAtTarget,
-      );
-      if (want.elapsed > 0n && want.totalBorrowAssets > 0n) accruedMarkets += 1;
-    });
+    for (const vault of VAULTS) {
+      // The reference is `nonpayable`, so viem's `readContract` rejects it at the type level and the
+      // envelope could never carry it. A plain deployless `call` has no `policy` sentinel, so
+      // viem-dlc forwards it unchanged and Blue's own accrual runs inside the `eth_call`.
+      const reference = await readReferenceLens(client, { vault });
+      const got = projected.get(vault);
+
+      expect(reference.markets.length, vault).toBeGreaterThan(0);
+      expect(got?.markets, vault).toHaveLength(reference.markets.length);
+      expect(got?.owner, vault).toBe(reference.owner);
+      expect(got?.curator, vault).toBe(reference.curator);
+      expect(got?.isAllocator, vault).toBe(reference.isAllocator);
+
+      reference.markets.forEach((want, i) => {
+        const market = got?.markets[i];
+        const label = `${vault} market ${i}`;
+        expect(market?.id, label).toBe(want.id);
+        expect(market?.params, label).toEqual(want.params);
+        // Every field reallocation sizing reads. `totalSupplyShares` is what fee dilution moves, and
+        // `vaultAssets` is derived from both totals — a wrong fee share shows up here first.
+        expect(market?.totalSupplyAssets, label).toBe(want.totalSupplyAssets);
+        expect(market?.totalSupplyShares, label).toBe(want.totalSupplyShares);
+        expect(market?.totalBorrowAssets, label).toBe(want.totalBorrowAssets);
+        expect(market?.vaultAssets, label).toBe(want.vaultAssets);
+        expect(market?.cap, label).toBe(want.cap);
+        expect(market?.elapsed, label).toBe(want.elapsed);
+        // The one value that moved offchain. The reference's `rateAtTarget` is what Blue's own
+        // `borrowRate` advanced it to, so this checks `advanceRateAtTarget` against the chain rather
+        // than against itself — without it the client-side advance is the only unverified step left.
+        expect(market ? advanceRateAtTarget(market) : undefined, label).toBe(want.rateAtTarget);
+        if (want.elapsed > 0n && want.totalBorrowAssets > 0n) accruedMarkets += 1;
+      });
+    }
 
     // Guards the guard: if nothing had actually accrued at this block, every field above would
     // match trivially and the test would pass while proving nothing.
@@ -98,33 +106,30 @@ describeFork('vault-v1 read-only accrual equals onchain accrual', () => {
   });
 });
 
+/** Reads the reference lens through a plain deployless `call`, so its own accrual runs. */
 async function readReferenceLens(
   client: Parameters<typeof call>[0],
-  addresses: { morpho: Address; adaptiveCurveIrm: Address },
-  { vault, blockNumber }: { vault: Address; blockNumber: bigint },
+  { vault, stateOverride }: { vault: Address; stateOverride?: StateOverride },
 ) {
-  const compiled = VaultV1AccrualReferenceLens.with(addresses.morpho, addresses.adaptiveCurveIrm);
+  const { abi, bytecode } = VaultV1AccrualReferenceLens;
+  const initcode = encodeDeployData({ abi, bytecode, args: [morpho, adaptiveCurveIrm] });
   const { data } = await call(client, {
-    to: compiled.address,
-    factory: compiled.factory,
-    factoryData: compiled.factoryData,
-    blockNumber,
-    data: encodeFunctionData({
-      abi: compiled.abi,
-      functionName: 'lens',
-      args: [[{ vault, eoa: EOA }]],
+    to: getContractAddress({
+      opcode: 'CREATE2',
+      from: DETERMINISTIC_DEPLOYMENT_PROXY,
+      salt: zeroHash,
+      bytecode: initcode,
     }),
+    factory: DETERMINISTIC_DEPLOYMENT_PROXY,
+    factoryData: concat([zeroHash, initcode]),
+    blockNumber: FORK_BLOCK,
+    stateOverride,
+    data: encodeFunctionData({ abi, functionName: 'lens', args: [[{ vault, eoa: EOA }]] }),
   });
   if (!data) throw new Error('reference lens returned no data');
-  const [row] = decodeFunctionResult({ abi: compiled.abi, functionName: 'lens', data });
+  const [row] = decodeFunctionResult({ abi, functionName: 'lens', data });
   if (!row) throw new Error('reference lens returned no row');
-
-  return {
-    owner: row.owner,
-    curator: row.curator,
-    isAllocator: row.isAllocator,
-    markets: row.markets,
-  };
+  return row;
 }
 
 // Override the fee so real Blue accrual exercises fee-share minting, absent on live Base.
@@ -143,16 +148,10 @@ function marketFeeSlot(id: Hex): Hex {
 
 describeFork('vault-v1 read-only accrual under a non-zero market fee', () => {
   it('dilutes totalSupplyShares exactly as Blue does', async () => {
-    const rpcUrl = RPC_URL as string;
-    const client = createDeploylessClient({ chain: base, endpoints: rpcEndpoints(base, rpcUrl) });
-    const { morpho, adaptiveCurveIrm } = getChainAddresses(base.id);
-    const addresses = { morpho, adaptiveCurveIrm };
+    const client = makeV1Client();
 
     // Take the queue from an unmodified read, then force a fee onto every market in it.
-    const plain = await readReferenceLens(client, addresses, {
-      vault: VAULT,
-      blockNumber: FORK_BLOCK,
-    });
+    const plain = await readReferenceLens(client, { vault: VAULT });
     const ids = plain.markets.map((m) => m.id);
     expect(ids.length).toBeGreaterThan(0);
 
@@ -171,20 +170,21 @@ describeFork('vault-v1 read-only accrual under a non-zero market fee', () => {
     );
     const stateOverride = [{ address: morpho, stateDiff: slots }];
 
-    const [projected, reference] = await Promise.all([
-      readLensViaCall(client, VaultV1ReallocationLens.with(morpho, adaptiveCurveIrm), {
-        shape: 'item',
+    const args = [{ vault: VAULT, eoa: EOA }];
+    const [page, reference] = await Promise.all([
+      readVaultV1Snapshots(client, {
+        args,
+        contracts: { morpho, adaptiveCurveIrm },
+        blockNumber: FORK_BLOCK,
         stateOverride,
       }),
-      readLensViaCall(client, VaultV1AccrualReferenceLens.with(morpho, adaptiveCurveIrm), {
-        shape: 'array',
-        stateOverride,
-      }),
+      readReferenceLens(client, { vault: VAULT, stateOverride }),
     ]);
+    const projected = mapLensResults(args, page, { key: ({ vault }) => vault }).get(VAULT);
 
     let dilutedMarkets = 0;
     reference.markets.forEach((want, i) => {
-      const got = projected.markets[i];
+      const got = projected?.markets[i];
       expect(got?.totalSupplyShares, `market ${i} totalSupplyShares`).toBe(want.totalSupplyShares);
       expect(got?.totalSupplyAssets, `market ${i} totalSupplyAssets`).toBe(want.totalSupplyAssets);
       expect(got?.vaultAssets, `market ${i} vaultAssets`).toBe(want.vaultAssets);
@@ -198,54 +198,10 @@ describeFork('vault-v1 read-only accrual under a non-zero market fee', () => {
   });
 });
 
-/** Reads either lens through low-level `call`, so a `nonpayable` reference and a state override both work. */
-async function readLensViaCall(
-  client: Parameters<typeof call>[0],
-  compiled: { abi: Abi; address: Address; factory: Address; factoryData: Hex },
-  {
-    shape,
-    stateOverride,
-  }: { shape: 'item' | 'array'; stateOverride: Parameters<typeof call>[1]['stateOverride'] },
-): Promise<{ markets: readonly ProjectedMarket[] }> {
-  const { abi } = compiled;
-  const input = { vault: VAULT, eoa: EOA };
-  const { data } = await call(client, {
-    to: compiled.address,
-    factory: compiled.factory,
-    factoryData: compiled.factoryData,
-    blockNumber: FORK_BLOCK,
-    stateOverride,
-    data: encodeFunctionData({
-      abi,
-      functionName: 'lens',
-      args: shape === 'item' ? [input] : [[input]],
-    }),
-  });
-  if (!data) throw new Error('lens returned no data');
-  const decoded = decodeFunctionResult({ abi, functionName: 'lens', data });
-  const row = (shape === 'item' ? decoded : (decoded as readonly unknown[])[0]) as
-    | { markets: readonly ProjectedMarket[] }
-    | undefined;
-  if (!row) throw new Error('lens returned no row');
-  return row;
-}
-
-/** The subset of MarketOut both lenses share — enough to diff the projection. */
-type ProjectedMarket = {
-  totalSupplyAssets: bigint;
-  totalSupplyShares: bigint;
-  totalBorrowAssets: bigint;
-  vaultAssets: bigint;
-  elapsed: bigint;
-};
-
 describeFork("vault-v1 fails closed when the vault is Blue's fee recipient", () => {
-  it('reverts rather than reporting a vaultAssets it cannot compute', async () => {
+  it('skips the vault rather than reporting a vaultAssets it cannot compute', async () => {
     // The vault position omits projected fee shares credited to the fee recipient. Refuse that
     // observation rather than returning understated assets.
-    const client = makeV1Client();
-    const { morpho } = getChainAddresses(base.id);
-
     // Morpho's `feeRecipient` is storage slot 1.
     const stateOverride = [
       {
@@ -253,20 +209,15 @@ describeFork("vault-v1 fails closed when the vault is Blue's fee recipient", () 
         stateDiff: [{ slot: toHex(1n, { size: 32 }), value: toHex(BigInt(VAULT), { size: 32 }) }],
       },
     ];
+    const args = [{ vault: VAULT, eoa: EOA }];
 
-    await expect(
-      readLensViaCall(
-        client,
-        VaultV1ReallocationLens.with(morpho, getChainAddresses(base.id).adaptiveCurveIrm),
-        { shape: 'item', stateOverride },
-      ),
-    ).rejects.toThrow();
+    const page = await readVaultV1Snapshots(makeV1Client(), {
+      args,
+      contracts: { morpho, adaptiveCurveIrm },
+      blockNumber: FORK_BLOCK,
+      stateOverride,
+    });
+
+    expect(page).toEqual({ results: [], skipped: [0] });
   });
 });
-
-function makeV1Client() {
-  return createDeploylessClient({
-    chain: base,
-    endpoints: rpcEndpoints(base, RPC_URL),
-  });
-}

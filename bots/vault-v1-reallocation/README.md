@@ -22,8 +22,9 @@ reallocation. Around them:
 
 - `strategies/` — the pure strategies; `reallocation.ts` turns a strategy's answer into legs and
   evidence, and `math.ts` holds the shared math.
-- `state/` — the deployless lens; `vault-data.ts` and `vault-checks.ts` read a vault and check it
-  at startup.
+- `vault-data.ts` — the vault lens, written inline with `@morpho-org/viem-dlc/solidity`, and the
+  read that calls it; `vault-checks.ts` checks each vault at startup. `generate:lenses`
+  compiles the lens into the gitignored registry in `generated/`.
 - `strategy-config.ts` and `stats.ts` — per-vault overrides and per-tick counters.
 
 ## How it works
@@ -33,10 +34,10 @@ uses the key. The whitelist is read at the kernel's first head and then at the f
 `REALLOCATION_INTERVAL_MS` (default 10 min); each vault is its own key, so one vault's reallocation
 never waits on another's:
 
-1. Read every vault in **one** batch via the deployless lens in
-   [src/state/lens.sol.ts](./src/state/lens.sol.ts), pinned to the kernel head's block hash: the
+1. Read every vault in **one** batch via the deployless lens `readVaultV1Snapshots` in
+   [src/vault-data.ts](./src/vault-data.ts), pinned to the kernel head's block hash: the
    vault's `owner` / `curator` / `isAllocator(eoa)`, its withdraw queue, and per market the params,
-   accrued Blue state, the vault's position, the cap, and `rateAtTarget`. If the lens declines any
+   accrued Blue state, the vault's position, the cap, and `rateAtTarget`. If the lens skips any
    vault, the whole read fails and every vault keeps its last reading until that reading expires;
    only a read that served every vault vouches for the whole whitelist.
 2. Re-check that the EOA still satisfies `onlyAllocatorRole` from the same read
@@ -102,7 +103,7 @@ Assumptions and posture:
 
 In-container env vars are unsuffixed. Docker Compose suffixes every per-chain input with
 `_<chainId>`. This includes every [RPC source setting](../../packages/kit/RPC-SOURCES.md), plus
-`VAULT_WHITELIST_<id>`, `FINALITY_<id>`, `MAX_FEE_GWEI_<id>`, `KERNEL_ENROLLMENT_<id>`,
+`VAULT_WHITELIST_<id>`, `FINALITY_<id>`, `MAX_FEE_GWEI_<id>`, `MAX_PRIORITY_FEE_GWEI_<id>`, `KERNEL_ENROLLMENT_<id>`,
 `STRATEGY_<id>`, `DRY_RUN_<id>`, and `BETTERSTACK_HEARTBEAT_URL_<id>`. The four tuning knobs are also per-chain:
 `REALLOCATION_INTERVAL_MS_<id>`, `MIN_APY_DELTA_BIPS_<id>`, `MIN_UTILIZATION_DELTA_BIPS_<id>`, and
 `ALLOW_IDLE_REALLOCATION_<id>`. `REALLOCATOR_PRIVATE_KEY` is shared and unsuffixed.
@@ -190,9 +191,11 @@ which also joins to this bot's own events keyed on `vault`.
 bunx vitest run --project vault-v1-reallocation
 ```
 
+`build` and `typecheck` regenerate the lens registry first; after editing the lens or a `.sol` file
+it reads, run `bun run generate:lenses` before running the tests on their own.
+
 Pure unit tests cover both strategies, the IRM math, config loading, strategy-config resolution,
-revert decoding, the startup vault checks, the lens's compile/decode surface, and the reallocation
-decision. Scenario tests in `test/scenario/` run the whole
+revert decoding, the startup vault checks, and the reallocation decision. Scenario tests in `test/scenario/` run the whole
 graph against a fake kernel chain. The fork suite needs `RPC_URL_8453`. Two live checks stand in for
 a full fork run:
 

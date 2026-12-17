@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import type { Address, Hex } from 'viem';
 
-import { Executor } from '@repo/contracts';
+import { Executor, singleton } from '@repo/contracts';
 import { ensureError } from '@repo/utils';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -189,7 +189,7 @@ export async function deployExecutor(test: TestClient, rpcUrl: string): Promise<
   );
   // Deploy via the canonical CREATE2 factory (present on the Base fork) so the Executor lands at the
   // deterministic address the bot derives — the same mechanism as the production deploy script.
-  const { address, factory, factoryData } = Executor.with();
+  const { address, factory, factoryData } = singleton(Executor);
   const existing = await wallet.getCode({ address });
   if (existing && existing !== '0x') return address;
   await test.setBalance({ address: account.address, value: parseEther('100') });

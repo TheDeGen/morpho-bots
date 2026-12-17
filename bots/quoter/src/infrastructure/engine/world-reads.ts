@@ -18,7 +18,7 @@ import type { ReadClient } from '../provider/read-clients';
 import { LadderAdapterError } from '../../errors';
 import { readLadderBookOffers } from '../ladder/ladder-book.utils';
 import { readMakerOfferGroups } from '../provider/offer-groups.utils';
-import { lensMarket, lensPosition, readMarketLens } from './market-lens.sol';
+import { lensMarket, lensPosition, readMarketLens } from './market-lens';
 
 /** One block, as every chain read of a poll is pinned to it by its hash. */
 export type WorldBlock = Readonly<{ number: bigint; hash: Hex; timestamp: bigint }>;
@@ -139,14 +139,14 @@ export const createWorldReads = (config: ConfigService, client: ReadClient): Wor
               .then((allowance) => ({ allowance }))
           : Promise.all([
               client.readContract({
-                address: getChainAddress(config.chainId, 'morpho'),
+                address: getChainAddress(config.chainId, 'blue'),
                 abi: blueAbi,
                 functionName: 'position',
                 args: [callback.blueMarketId, callback.address],
                 blockTag,
               }),
               client.readContract({
-                address: getChainAddress(config.chainId, 'morpho'),
+                address: getChainAddress(config.chainId, 'blue'),
                 abi: blueAbi,
                 functionName: 'market',
                 args: [callback.blueMarketId],
@@ -246,7 +246,7 @@ export const createSignerCashRead =
   (config: ConfigService, client: ReadClient, signer: Address) =>
   async (block: WorldBlock): Promise<SignerCash> => {
     const blockTag = blockTagAt(block.hash);
-    const blue = getChainAddress(config.chainId, 'morpho');
+    const blue = getChainAddress(config.chainId, 'blue');
     const callback = config.funding?.mode === 'supply' ? config.callback : undefined;
     const [cashBalance, supply] = await Promise.all([
       client.readContract({

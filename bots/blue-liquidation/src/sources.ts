@@ -13,7 +13,7 @@ import { lensKey, tryCatch } from '@repo/utils';
 import type { BorrowerCandidate } from './discovery/borrowers';
 import type { PositionReading } from './liquidation';
 import type { LiquidationPlan } from './sizing/plan';
-import type { LensInput, LensOut } from './state/lens.sol';
+import type { LensInput, LensOut } from './state/lens';
 import type { TickStats } from './stats';
 
 import { QuoteTimeoutError } from './errors';

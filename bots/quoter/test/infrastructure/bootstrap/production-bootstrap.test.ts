@@ -1,17 +1,29 @@
+import type { IMarket } from '@morpho-org/midnight-sdk';
 import type { Address, Hex } from 'viem';
 
-import { TickLib, type IMarketParams } from '@morpho-org/midnight-sdk';
-import { base } from 'viem/chains';
-import { describe, expect, test } from 'vitest';
+import { Offer, Payload, TickLib, Tree, type IMarketParams } from '@morpho-org/midnight-sdk';
+import { getChainAddress } from '@morpho-org/morpho-ts';
+import { zeroHash } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { base, mainnet } from 'viem/chains';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { BootstrapAdapterError } from '../../../src/errors';
+import type { ReadClient } from '../../../src/infrastructure/provider/read-clients';
+
+import { ConfigService } from '../../../src/config/config.service';
+import { BootstrapAdapterError, BootstrapMempoolValidationError } from '../../../src/errors';
 import {
   bootstrapBookOffers,
   bootstrapGroupRateBps,
   strategyBootstrapGroups,
 } from '../../../src/infrastructure/bootstrap/bootstrap-groups.utils';
 import { createBootstrapOffer } from '../../../src/infrastructure/bootstrap/bootstrap-offer.utils';
-import { bootstrapLoanAssets } from '../../../src/infrastructure/bootstrap/production-bootstrap';
+import {
+  bootstrapLoanAssets,
+  createProductionBootstrapAdapters,
+  publishableBootstrapTree,
+} from '../../../src/infrastructure/bootstrap/production-bootstrap';
+import { holdingsOf } from '../../../src/infrastructure/kernel/quoter-holdings';
 import { readMakerOfferGroups } from '../../../src/infrastructure/provider/offer-groups.utils';
 
 const maker: Address = '0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A';
@@ -232,5 +244,193 @@ describe('bootstrap group projections', () => {
         maturity: 3_000n,
       }),
     ]);
+  });
+});
+
+const BASE_MIDNIGHT = getChainAddress(base.id, 'midnight');
+const ECRECOVER = getChainAddress(base.id, 'ecrecoverRatifier');
+const API_URL = 'https://api.example/v0/midnight';
+const SIGNER_KEY: Hex = `0x${'11'.repeat(32)}`;
+const maturity = 20_000n * 86_400n + 54_000n;
+const now = maturity - 31_536_000n;
+const baseMarket: IMarketParams = { ...publicationMarket, midnight: BASE_MIDNIGHT, maturity };
+
+const bootstrapBuy = (overrides: Record<string, unknown> = {}) =>
+  Offer.create({
+    market: baseMarket,
+    buy: true,
+    maker,
+    start: now,
+    expiry: maturity,
+    tick: 4_000n,
+    ratifier: ECRECOVER,
+    maxUnits: 1_000_000n,
+    continuousFeeCap: 0n,
+    ...overrides,
+  });
+
+const publishable = {
+  offer: bootstrapBuy(),
+  maker,
+  chainId: base.id,
+  clientChainId: base.id,
+  loanAsset: loanToken,
+  loanAssets: 1_000_000n,
+  reservedLoanAssets: 0n,
+  apiUrl: API_URL,
+} as const;
+
+/** Answers the Mempool API's validation, recording each payload it receives; any other request fails. */
+const mempoolApi = (issues: readonly Record<string, unknown>[] = []) => {
+  const payloads: Hex[] = [];
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (!url.startsWith(`${API_URL}/mempool/validate`))
+      throw new Error(`unexpected request ${url}`);
+    const body = input instanceof Request ? await input.clone().text() : (init?.body as string);
+    payloads.push((JSON.parse(body) as { payload: Hex }).payload);
+    return Response.json({ data: { issues } });
+  });
+  return { fetch, payloads };
+};
+
+describe('publishableBootstrapTree', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('validates the unsigned one-offer tree and returns its group', async () => {
+    const api = mempoolApi();
+
+    const { tree, groupId } = await publishableBootstrapTree(publishable);
+
+    expect(tree.root).toBe(Tree.create([publishable.offer]).root);
+    expect(groupId).toBe(publishable.offer.group);
+    expect(api.payloads).toHaveLength(1);
+    const items = await Payload.decode(api.payloads[0]!);
+    expect(items.map((item) => item.ratifierData)).toEqual(['0x']);
+  });
+
+  test.each([
+    ['a sell', { offer: bootstrapBuy({ buy: false }) }],
+    ['another maker', { maker: ratifier }],
+    [
+      "another chain's market",
+      { offer: bootstrapBuy({ market: { ...baseMarket, chainId: mainnet.id } }) },
+    ],
+    ['another Midnight', { offer: bootstrapBuy({ market: { ...baseMarket, midnight: maker } }) }],
+    ['another loan token', { loanAsset: collateral }],
+    ['a non-canonical ratifier', { offer: bootstrapBuy({ ratifier: collateral }) }],
+    ['a client on another chain', { clientChainId: mainnet.id }],
+    ['a client with no chain', { clientChainId: undefined }],
+    ['no loan assets to reserve', { loanAssets: 0n }],
+    ['a negative reserve', { reservedLoanAssets: -1n }],
+  ] as const)('refuses %s before asking the Mempool API', async (_, overrides) => {
+    const api = mempoolApi();
+
+    const error = await publishableBootstrapTree({ ...publishable, ...overrides }).catch(
+      (value: unknown) => value,
+    );
+
+    expect(error).toBeInstanceOf(BootstrapAdapterError);
+    expect(error).toMatchObject({ operation: 'mempool-validation' });
+    expect(api.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('createProductionBootstrapAdapters', () => {
+  const block = { number: 100n, hash: zeroHash, timestamp: now };
+  const market = { params: baseMarket, tickSpacing: 1, continuousFee: 0 } as unknown as IMarket;
+  const config = ConfigService.from({
+    CHAIN_ID: '8453',
+    RPC_URL: 'https://rpc.example',
+    MAKER_PRIVATE_KEY: SIGNER_KEY,
+    MAKER_ADDRESS: privateKeyToAccount(SIGNER_KEY).address,
+    MIDNIGHT_ADDRESS: BASE_MIDNIGHT,
+    LOAN_ASSET_ADDRESS: loanToken,
+    RATIFIER_ADDRESS: ECRECOVER,
+    MARKET_IDS: marketId,
+    NATIVE_RESERVE_WEI: '10',
+    MAX_FEE_GWEI: '100',
+    MAX_TRANSACTION_SPEND_WEI: '100000000000000000',
+    MAX_CONTINUOUS_FEE_CAP: '0',
+    KERNEL_ENROLLMENT: 'enrolling',
+    MAX_PUBLICATION_GAS: '5000000',
+    MAX_PUBLICATION_DATA_BYTES: '65536',
+    MAX_CANCELLATION_GAS: '100000',
+    MAX_BATCH_CANCELLATION_GAS: '1000000',
+    MAX_BATCH_CANCELLATION_DATA_BYTES: '65536',
+    MORPHO_API_BASE_URL: 'https://api.example',
+    BOOTSTRAP_MARKETS: JSON.stringify([
+      {
+        marketId,
+        targetRate: { strategy: 'hardcoded', hardcodedRateBps: '500' },
+        creditTarget: '3000',
+        acceptanceAssets: '0',
+        offerSize: '100',
+        premiumBps: '0',
+        maximumMarketExposure: '6000',
+        maximumTotalExposure: '9000',
+        minimumRateBps: '300',
+        maximumRateBps: '2000',
+        autoRefill: false,
+      },
+    ]),
+  });
+  const adapters = createProductionBootstrapAdapters(config, {
+    reads: {
+      readLatestBlock: async () => block,
+      readMarket: async () => market,
+      readGroups: async () => [],
+      readBook: async () => [],
+      readConsumed: async () => [],
+      readPositions: async () => {
+        throw new Error('unexpected position read');
+      },
+      readCash: async () => {
+        throw new Error('unexpected cash read');
+      },
+    },
+    client: { chain: base } as unknown as ReadClient,
+  });
+  const replacement = () =>
+    adapters.prepareReplacement({
+      marketId,
+      block: Number(block.number),
+      desiredOffer: {
+        marketId,
+        assets: 1_000_000n,
+        rateBps: 500n,
+        referenceObservationId: 'hour:1',
+      },
+      ownership: holdingsOf(undefined, [], { v0GroupIds: [] }),
+    });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('prepares a publication the Mempool API accepted unsigned', async () => {
+    const api = mempoolApi();
+
+    const prepared = await replacement();
+
+    expect(api.payloads).toHaveLength(1);
+    const [item] = await Payload.decode(api.payloads[0]!);
+    expect(item!.ratifierData).toBe('0x');
+    expect(prepared.publication).toMatchObject({ groupId: item!.offer.group });
+    expect(Tree.create(prepared.publication!.witness).offers.map((offer) => offer.group)).toEqual([
+      item!.offer.group,
+    ]);
+  });
+
+  test('prepares no publication when the Mempool API rejects the offer', async () => {
+    const api = mempoolApi([{ rule: 'max_offers_per_tree' }]);
+
+    const error = await replacement().catch((value: unknown) => value);
+
+    expect(error).toBeInstanceOf(BootstrapMempoolValidationError);
+    expect(error).toMatchObject({ issues: [{ rule: 'max_offers_per_tree' }] });
+    expect(api.payloads).toHaveLength(1);
   });
 });

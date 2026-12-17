@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { classifyWorld } from '../src/report';
+import { createPlanSkipLog } from '../src/runner/plan-skip-log';
 
 const plan = { collateralIndex: 0, seizedAssets: 1n, repaidUnits: 1n };
 const writeOff = { collateralIndex: 0, seizedAssets: 0n, repaidUnits: 0n };
@@ -32,6 +33,38 @@ const held = (status: 'present' | 'absent') =>
   );
 
 describe('classifying a world read', () => {
+  it('counts skips per market on each read even when the individual logs are suppressed', () => {
+    const dust = present({
+      plans: [],
+      skips: [false, true].map((postMaturityMode) => ({
+        reason: 'below_swap_floor',
+        collateralIndex: 0,
+        postMaturityMode,
+      })),
+    });
+    const world = {
+      positions: keyed({
+        a: present({ marketId: 'first' }),
+        b: present({ marketId: 'first' }),
+        c: present({ marketId: 'second' }),
+      }),
+      liquidatable: keyed({ a: present({}), b: present({}), c: present({}) }),
+      sizing: keyed({ a: dust, b: dust, c: dust }),
+    };
+    const log = createPlanSkipLog({ now: () => 0 });
+    for (const expected of [6, 0]) {
+      const { idle, dustSkipsByMarket } = classifyWorld(world);
+      const logged = idle.flatMap(({ key, sizing }) =>
+        sizing.skips.filter(({ reason, collateralIndex, postMaturityMode }) =>
+          log.shouldLog({ label: key, reason, collateralIndex, postMaturityMode }),
+        ),
+      );
+      log.sweep();
+      expect(logged).toHaveLength(expected);
+      expect(dustSkipsByMarket).toEqual({ first: 4, second: 2 });
+    }
+  });
+
   it('counts each position once, backed off for its own task, and keeps every idle one', () => {
     const { idle, ...counts } = classifyWorld({
       sizing,

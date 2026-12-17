@@ -4,7 +4,7 @@ export * from './helpers/bigint';
 export * from './helpers/collect-pages';
 export * from './helpers/deepFreeze';
 export * from './helpers/delay';
-export * from './helpers/deployless-batch-lens';
+export * from './helpers/lens-key';
 export * from './helpers/error.utils';
 export * from './helpers/fetch';
 export * from './helpers/safeParseUnits';

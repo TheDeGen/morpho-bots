@@ -64,10 +64,10 @@ describe('Midnight addresses from the Morpho SDK registry', () => {
   });
 
   test('keeps Morpho Blue resolvable on both supported chains', () => {
-    expect(getChainAddress(MAINNET_CHAIN_ID, 'morpho')).toBe(
+    expect(getChainAddress(MAINNET_CHAIN_ID, 'blue')).toBe(
       getAddress('0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb'),
     );
-    expect(getChainAddress(BASE_CHAIN_ID, 'morpho')).toBe(
+    expect(getChainAddress(BASE_CHAIN_ID, 'blue')).toBe(
       getAddress('0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb'),
     );
   });

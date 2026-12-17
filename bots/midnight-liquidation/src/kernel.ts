@@ -128,7 +128,7 @@ export const chainFeeReads = (client: Client, chain: Chain): FeeReads => {
 export const liquidationFees =
   (settings: LiquidatorSettings, reads: FeeReads): PrepareDeps['feesFor'] =>
   async (data) => {
-    const { maxFeePerGasWei, maxGasLimit, maxSpendWei } = settings.kernel;
+    const { maxFeePerGasWei, maxGasLimit, maxSpendWei, maxPriorityFeePerGasWei } = settings.kernel;
     const { estimatedGas, baseFeePerGas, l1Data, tip } = await reads({
       account: settings.account,
       to: settings.executor,
@@ -149,6 +149,7 @@ export const liquidationFees =
           maxFeePerGas,
           gasLimit,
           tip,
+          maxPriorityFeePerGasWei,
         }),
     };
   };

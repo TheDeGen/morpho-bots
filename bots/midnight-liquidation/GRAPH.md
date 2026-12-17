@@ -64,7 +64,8 @@ By id. Direct consumers list each reader once per read mode or effect role; alia
 | `positions.liquidatable` | derived | state | map | coalesces, expires | `routes.resolving` (watch)<br>`liquidations` (watch)<br>`kernel.observe` (watch)<br>`curves.sweep` (effect sample)<br>`liquidations.log` (effect sample) |
 | `positions.priced` | derived | state | map | coalesces, expires | `liquidations` (watch) |
 | `positions.sizing` | derived | state | map | coalesces, expires | `liquidations.bids` (latest)<br>`routes.resolving` (watch)<br>`curves.sweep` (effect sample)<br>`liquidations.log` (effect sample) |
-| `prices` | derived | state | fold | coalesces, expires | `liquidations.pricing` (latest) |
+| `prices` | derived | state | fold | coalesces, expires | `prices.checkedAt` (watch)<br>`positions.sizing` (latest)<br>`liquidations.pricing` (latest) |
+| `prices.checkedAt` | derived | state | fold | coalesces | `positions.sizing` (latest)<br>`liquidations.bids` (latest) |
 | `prices.due` | derived | stream | emitted by `prices.interval` |  | `prices.refresh` (effect request) |
 | `prices.interval` | derived | state | fold | coalesces | None declared |
 | `prices.reads` | derived | stream | result of `prices.refresh` |  | `prices.interval` (every)<br>`prices` (every) |
@@ -97,6 +98,8 @@ In evaluation order. A fold's `afterInputs` runs once after that evaluation's in
   - emits `prices.due`
 - `prices`: fold
   - reads `write` from `prices.reads`: every
+- `prices.checkedAt`: fold
+  - reads `prices` from `prices`: watch
 - `now`: fold
   - reads `at` from `sources.clock`: every
   - reads `start` from `sources.start`: every
@@ -109,6 +112,8 @@ In evaluation order. A fold's `afterInputs` runs once after that evaluation's in
   - reads `over` from `positions`: latest
 - `positions.sizing`: map
   - reads `over` from `positions`: latest
+  - reads `prices` from `prices`: latest
+  - reads `now` from `prices.checkedAt`: latest
 - `curves`: fold
   - reads `write` from `curves.reads`: every
 - `kernel.view`: map
@@ -125,6 +130,7 @@ In evaluation order. A fold's `afterInputs` runs once after that evaluation's in
   - reads `pricing` from `liquidations.pricing`: latest
   - reads `now` from `now`: latest
   - reads `over` from `positions.sizing`: latest
+  - reads `pricesCheckedAt` from `prices.checkedAt`: latest
 - `positions.priced`: map
   - reads `pricing` from `liquidations.pricing`: latest
   - reads `over` from `positions`: latest

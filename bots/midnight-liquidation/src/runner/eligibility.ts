@@ -1,7 +1,7 @@
 import { isAddressEqual } from 'viem';
 
 import type { CollateralSlot, PlanInput } from '../sizing/plan';
-import type { LensOut } from '../state/lens.sol';
+import type { LensOut } from '../state/positions';
 
 /**
  * Offchain liquidatability, composed from a fresh lens reading — mirrors the gate `liquidate()`

@@ -347,7 +347,7 @@ export class ViemSetupStateService implements SetupStateService {
    */
   async getCallback(maker: Address, callback: Address, blueMarketId: Hex): Promise<CallbackSetup> {
     const chainId = this.options.chainId;
-    const blue = getChainAddress(chainId, 'morpho');
+    const blue = getChainAddress(chainId, 'blue');
     const [registered, code, marketResponse] = await Promise.all([
       executeProviderRead('rpc', 'callback-registry', () =>
         this.chain.readContract({
@@ -534,7 +534,7 @@ export class ViemSetupStateService implements SetupStateService {
     const [paramsResponse, marketResponse, latestMarketResponse] = await Promise.all([
       executeProviderRead('archive-rpc', 'reference-market-params', () =>
         this.reference.readContract({
-          address: getChainAddress(this.options.chainId, 'morpho'),
+          address: getChainAddress(this.options.chainId, 'blue'),
           abi: blueAbi,
           functionName: 'idToMarketParams',
           args: [this.options.referenceMarketId],
@@ -543,7 +543,7 @@ export class ViemSetupStateService implements SetupStateService {
       ),
       executeProviderRead('archive-rpc', 'reference-market-state', () =>
         this.reference.readContract({
-          address: getChainAddress(this.options.chainId, 'morpho'),
+          address: getChainAddress(this.options.chainId, 'blue'),
           abi: blueAbi,
           functionName: 'market',
           args: [this.options.referenceMarketId],
@@ -552,7 +552,7 @@ export class ViemSetupStateService implements SetupStateService {
       ),
       executeProviderRead('archive-rpc', 'reference-latest-market-state', () =>
         this.reference.readContract({
-          address: getChainAddress(this.options.chainId, 'morpho'),
+          address: getChainAddress(this.options.chainId, 'blue'),
           abi: blueAbi,
           functionName: 'market',
           args: [this.options.referenceMarketId],
@@ -605,6 +605,17 @@ export class ViemSetupStateService implements SetupStateService {
         'archive-rpc',
         'reference-loan-asset',
         'configured reference market uses an unexpected loan asset',
+      );
+    }
+    const referenceIrm = addressValue(params.irm, 'reference market irm');
+    if (
+      referenceIrm !== zeroAddress &&
+      !isAddressEqual(referenceIrm, getChainAddress(this.options.chainId, 'adaptiveCurveIrm'))
+    ) {
+      throw new ProviderResponseError(
+        'archive-rpc',
+        'reference-irm',
+        'configured reference market uses an interest rate model the quoter cannot price',
       );
     }
     if (bigintValue(market.totalSupplyShares, 'reference market totalSupplyShares') === 0n) {

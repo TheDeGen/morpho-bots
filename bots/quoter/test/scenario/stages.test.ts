@@ -3,7 +3,14 @@ import type { Block, KernelChain, KernelState, TxPayload } from '@repo/kernel';
 import type { Logger } from '@repo/kit';
 import type { Address, Hex } from 'viem';
 
-import { Group, MarketUtils, midnightAbi, Offer, Tree } from '@morpho-org/midnight-sdk';
+import {
+  Group,
+  MarketUtils,
+  midnightAbi,
+  Offer,
+  Tree,
+  type TreeCreateParams,
+} from '@morpho-org/midnight-sdk';
 import { getChainAddress } from '@morpho-org/morpho-ts';
 import { createGraph, createRunner, describeGraph, keyRecord } from '@repo/engine';
 import { replay } from '@repo/engine/replay';
@@ -1517,7 +1524,7 @@ const published = async (run: Awaited<ReturnType<typeof ratifying>>) => {
 
 /** The group the workflow ratified, from its ratification step's tree. */
 const groupOf = (plan: KernelState['plans'][string]) =>
-  Tree.create(plan.steps[0]!.witness as never).offers[0]!.group;
+  Tree.create(plan.steps[0]!.witness as TreeCreateParams).offers[0]!.group;
 
 describe('the holdings a sizing decision reads', () => {
   test('reserve cash for revoking and adopted groups, but never count an adopted one as live', async () => {
@@ -2532,7 +2539,7 @@ describe('borrowing books across cancellation and publication', () => {
       stage: 1,
     });
     const witness = run.kernel().plans[run.replacement.intentId]!.steps[1]!.witness;
-    expect(Tree.create(witness as never).offers.find((o) => !o.buy)).toMatchObject({
+    expect(Tree.create(witness as TreeCreateParams).offers.find((o) => !o.buy)).toMatchObject({
       maxUnits: 10n,
       reduceOnly: false,
     });
@@ -2562,7 +2569,7 @@ describe('borrowing books across cancellation and publication', () => {
       )!;
       const index = ratified.steps.findIndex((step) => step.witness !== undefined);
       expect(
-        Tree.create(ratified.steps[index]!.witness as never).offers.find((o) => !o.buy),
+        Tree.create(ratified.steps[index]!.witness as TreeCreateParams).offers.find((o) => !o.buy),
       ).toMatchObject({ maxUnits: 4n, reduceOnly: false });
     },
   );

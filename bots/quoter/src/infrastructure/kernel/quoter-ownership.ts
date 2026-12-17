@@ -1,7 +1,7 @@
 import type { DurableEntry, Entry } from '@repo/kernel';
 import type { Address, Hex } from 'viem';
 
-import { type Offer, Tree } from '@morpho-org/midnight-sdk';
+import { type Offer, Tree, type TreeCreateParams } from '@morpho-org/midnight-sdk';
 import { parseIntentId } from '@repo/controller';
 import { decodeLedger, validateLedger } from '@repo/kernel';
 import { kernelLedgerAccount, kernelLedgerName } from '@repo/kit';
@@ -77,7 +77,7 @@ export const kernelGroups = (
     const offers =
       cached && (cached.witness === witness || isDeepStrictEqual(cached.witness, witness))
         ? cached.offers
-        : Tree.create(witness as never).offers.filter(
+        : Tree.create(witness as TreeCreateParams).offers.filter(
             (offer) => offer.group.toLowerCase() === groupId,
           );
     cache.set(entry.spec.id, { witness, offers });

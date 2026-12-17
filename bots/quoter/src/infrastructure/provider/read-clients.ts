@@ -1,16 +1,18 @@
 import type { RpcEndpoints } from '@repo/kit';
 
+import { withLenses } from '@morpho-org/viem-dlc/solidity';
 import { createDeploylessClient, isRpcEndpointEqual } from '@repo/kit';
 import { publicActions } from 'viem';
 
 import type { ConfigService } from '../../config/config.service';
 
+import { lenses } from '../../../generated/lenses.js';
 import { type SupportedChainId, supportedChain } from '../../config/supported-chains.utils';
 
 const createReadClient = (chainId: SupportedChainId, endpoints: RpcEndpoints, timeoutMs: number) =>
-  createDeploylessClient({ chain: supportedChain(chainId), endpoints, timeoutMs }).extend(
-    publicActions,
-  );
+  createDeploylessClient({ chain: supportedChain(chainId), endpoints, timeoutMs })
+    .extend(withLenses(lenses))
+    .extend(publicActions);
 
 const isEndpointStackEqual = (left: RpcEndpoints, right: RpcEndpoints) =>
   left.length === right.length &&
@@ -19,7 +21,7 @@ const isEndpointStackEqual = (left: RpcEndpoints, right: RpcEndpoints) =>
     return other !== undefined && isRpcEndpointEqual(endpoint, other);
   });
 
-/** A read client over kit's deployless transport, with viem's public actions. */
+/** A read client over kit's deployless transport, with this bot's lenses and viem's public actions. */
 export type ReadClient = ReturnType<typeof createReadClient>;
 
 /**

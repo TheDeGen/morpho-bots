@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import { defineConfig } from 'vitest/config';
 
-// Bots with soltag lenses need their own config for the transform and fork env. Other members
-// use project defaults; the public mirror omits members it doesn't ship.
+// Members with a config of their own name their project there; the others use project defaults.
+// The public mirror omits members it doesn't ship.
 const members = [
   'packages/contracts',
   'packages/utils',

@@ -39,7 +39,7 @@ export const gasLimitFor = (estimatedGas: bigint, maxGasLimit: bigint) =>
 /**
  * The first bid {@link createKernelEffects} signs under spend bound `fee`: {@link initialFees} at
  * the tighter of `maxFeePerGas` and what `fee` funds per estimated gas, with `gasLimit` shrunk to
- * what `fee` funds at that max fee. Without `tip`, it tips the most a first bid may.
+ * what `fee` funds at that max fee. Without `tip`, it tips the most the ceilings allow.
  */
 export const firstBid = (bid: {
   fee: bigint;
@@ -48,11 +48,17 @@ export const firstBid = (bid: {
   maxFeePerGas: bigint;
   gasLimit: bigint;
   tip?: bigint;
+  maxPriorityFeePerGasWei?: bigint;
 }) => {
   const perGas = bigintMin(bid.maxFeePerGas, bid.fee / bid.estimatedGas);
   if (perGas <= 0n) return { maxFeePerGas: 0n, maxPriorityFeePerGas: 0n, gas: 0n };
-  const fees = initialFees(bid.baseFee, perGas, bid.tip);
-  return { ...fees, gas: bigintMin(bid.gasLimit, bid.fee / fees.maxFeePerGas) };
+  const fees = initialFees(bid.baseFee, perGas, {
+    marketTip: bid.tip,
+    maxPriorityFeePerGasWei: bid.maxPriorityFeePerGasWei,
+  });
+  const gas =
+    fees.maxFeePerGas === 0n ? bid.gasLimit : bigintMin(bid.gasLimit, bid.fee / fees.maxFeePerGas);
+  return { ...fees, gas };
 };
 
 /**
@@ -120,13 +126,14 @@ export const createKernelEffects = (options: {
   typedSigner?: LocalAccount;
   /** The bot's policy ceiling on one gas unit. */
   maxFeePerGasWei: bigint;
+  maxPriorityFeePerGasWei?: bigint;
   /** The signer's gas-limit ceiling for an ordinary payload, or for each by its target and calldata. */
   maxGasLimit: bigint | ((request: Readonly<{ to: Address; data: Hex }>) => bigint);
   /** Warned once when the node serves no fee history, and first bids tip a quarter of their cap. */
   logger?: Logger;
   materialize: KernelEffects['materialize'];
 }): KernelEffects => {
-  const { client, signer, typedSigner } = options;
+  const { client, signer, typedSigner, maxPriorityFeePerGasWei } = options;
   const from = signer.account.address;
   const marketTip = createMarketTip(client, options.logger);
 
@@ -176,9 +183,17 @@ export const createKernelEffects = (options: {
       } else {
         if (perGas <= 0n)
           throw new FeeLimitError('the fee ceiling cannot fund a positive per-gas bid');
-        const tip = await marketTip();
+        const tip = maxPriorityFeePerGasWei === 0n ? undefined : await marketTip();
         guard.signal.throwIfAborted();
-        signed = firstBid({ fee, estimatedGas, baseFee, maxFeePerGas: perGas, gasLimit, tip });
+        signed = firstBid({
+          fee,
+          estimatedGas,
+          baseFee,
+          maxFeePerGas: perGas,
+          gasLimit,
+          tip,
+          maxPriorityFeePerGasWei,
+        });
       }
       if (signed.gas < estimatedGas)
         throw new FeeLimitError('the fee ceiling cannot fund the estimated gas');

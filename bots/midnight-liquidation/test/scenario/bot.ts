@@ -18,11 +18,12 @@ import { decodeFunctionData, getAddress, isAddressEqual, pad, zeroAddress } from
 import { base } from 'viem/chains';
 
 import type { WhitelistSource } from '../../src/discovery/markets';
+import type { PriceTable } from '../../src/discovery/token-prices';
 import type { Market } from '../../src/execution/encode-call';
 import type { Pricing, Readings } from '../../src/liquidation';
 import type { LiquidatorSettings } from '../../src/settings';
 import type { LiquidationPlan } from '../../src/sizing/plan';
-import type { LensOut } from '../../src/state/lens.sol';
+import type { LensOut } from '../../src/state/positions';
 
 import { STUCK_MS } from '../../src/config';
 import { ORACLE_PRICE_SCALE, WAD } from '../../src/constants';
@@ -347,6 +348,7 @@ export const startBot = async (
     backoffBlocks?: number;
     /** Whether prices refreshes find no price for any token from the start. */
     unpriced?: boolean;
+    prices?: PriceTable;
     pricesRefreshMs?: number;
     /** How long a fetched price table orders work. */
     pricesValidMs?: number;
@@ -491,7 +493,11 @@ export const startBot = async (
       return sources();
     },
     refreshPrices: async () => {
-      if (!world.pricesDown) lastPrices = { table: world.unpriced ? {} : PRICES, updatedAt: now() };
+      if (!world.pricesDown)
+        lastPrices = {
+          table: world.unpriced ? {} : (parameters.prices ?? PRICES),
+          updatedAt: now(),
+        };
       return lastPrices;
     },
     routes: parameters.routeCostBps

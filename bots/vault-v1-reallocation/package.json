@@ -5,15 +5,17 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "build": "tsx scripts/build.ts",
+    "build": "bun run generate:lenses && tsx scripts/build.ts",
+    "generate:lenses": "node scripts/build-lenses.ts",
     "prestart": "bun run --filter @repo/contracts build && bun run build",
     "probe:lens": "bun run --filter @repo/contracts build && bun run build && node --env-file-if-exists=.env dist/scripts/probe-live-lens.js",
     "start": "node --env-file-if-exists=.env dist/src/index.js",
-    "typecheck": "soltag && tsc --noEmit"
+    "typecheck": "bun run generate:lenses && tsc --noEmit"
   },
   "dependencies": {
     "@morpho-org/blue-sdk": "catalog:",
     "@morpho-org/blue-sdk-viem": "catalog:",
+    "@morpho-org/viem-dlc": "catalog:",
     "@repo/contracts": "workspace:*",
     "@repo/controller": "workspace:*",
     "@repo/engine": "workspace:*",
@@ -21,14 +23,14 @@
     "@repo/kit": "workspace:*",
     "@repo/utils": "workspace:*",
     "@repo/validators": "workspace:*",
-    "solc": "catalog:",
-    "soltag": "catalog:",
     "viem": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "esbuild": "catalog:",
+    "oxc-parser": "catalog:",
+    "solc": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

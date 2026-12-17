@@ -2,6 +2,7 @@ import type { KernelHead } from '@repo/kernel';
 import type { Venue } from '@repo/swaps';
 import type { Hex } from 'viem';
 
+import { DETERMINISTIC_DEPLOYMENT_PROXY, withLenses } from '@morpho-org/viem-dlc/solidity';
 import { runIdAt } from '@repo/controller';
 import {
   assertContractDeployed,
@@ -27,8 +28,9 @@ import { join } from 'node:path';
 import { erc20Abi } from 'viem';
 import { getBalance, readContract } from 'viem/actions';
 
-import type { LensInput } from './state/lens.sol';
+import type { LensInput } from './state/lens';
 
+import { lenses } from '../generated/lenses.js';
 import { loadConfig } from './config';
 import { createApiCandidateSource, discoverCandidates } from './discovery/borrowers';
 import { CandidatesApiRefusedError, InvalidConfigError } from './errors';
@@ -38,7 +40,7 @@ import { liquidatorAccount, liquidatorKernel } from './kernel';
 import { composeQuoting } from './quotes';
 import { startLiquidator } from './run';
 import { liquidatorSettings } from './settings';
-import { readBlueLiquidationLens } from './state/lens.sol';
+import { readBlueLiquidationLens } from './state/lens';
 import { createMarketParamsResolver, multicallIdToMarketParams } from './state/market-params';
 import { createTickStats } from './stats';
 import { superviseKernelBot } from './supervise';
@@ -62,12 +64,16 @@ async function main() {
     morpho: config.morpho,
   });
 
-  const client = createDeploylessClient(config);
+  const client = createDeploylessClient(config).extend(withLenses(lenses));
   await assertContractDeployed(client, config.executooorAddress, {
     label: 'EXECUTOOOR_ADDRESS',
     hint: 'deploy it with `bun run --filter @repo/contracts deploy:executor`',
   });
   await assertContractDeployed(client, config.morpho, { label: 'Morpho singleton' });
+  await assertContractDeployed(client, DETERMINISTIC_DEPLOYMENT_PROXY, {
+    label: 'deterministic deployment proxy',
+    hint: 'the liquidation lens is created through it inside every read',
+  });
 
   // Enabled venues are inferred from which venue API keys are present (loadConfig already enforced
   // the no-key → detection-only opt-in). Keys are read HERE, at the point of use, and live only in

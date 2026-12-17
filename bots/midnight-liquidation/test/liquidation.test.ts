@@ -1,6 +1,11 @@
 import { MAX_COST_LEVEL_AGE_MS, venuePairKey } from '@repo/swaps';
+import { parseUnits } from 'viem';
 import { describe, expect, it } from 'vitest';
 
+import type { PricedToken } from '../src/discovery/token-prices';
+import type { LensOut } from '../src/state/positions';
+
+import { ORACLE_PRICE_SCALE } from '../src/constants';
 import {
   liquidationTask,
   positionBid,
@@ -11,10 +16,12 @@ import {
   sizePosition,
   taskOf,
 } from '../src/liquidation';
+import { wantedBy } from '../src/routes';
 import {
   collateralAt,
   curveCosting,
   FAR_MATURITY,
+  keyedOf,
   LOAN,
   marketIdAt,
   NATIVE,
@@ -32,7 +39,89 @@ const sized = (slots: number[], amount = 100n, writeOff = false) =>
   sizePosition(
     { out: outAt({ ...unhealthy(0, 1, slots), amount, writeOff }, 100n, FAR_MATURITY), block: 7 },
     OPTIONS,
+    { prices: readingsOf(PRICES), now: PRICING_NOW },
   );
+
+describe('the USD swap floor', () => {
+  const size = (out: LensOut, price?: PricedToken, expiry = PRICING_NOW + 1) =>
+    sizePosition(
+      { out, block: 1 },
+      { seizeCapMarginBps: 30, headroomFloorBps: 3 },
+      {
+        prices: price ? readingsOf({ [LOAN]: price }, expiry) : {},
+        now: PRICING_NOW,
+      },
+    );
+
+  const dollar = { decimals: 6, priceE8: parseUnits('1', 8) };
+  const oneSat = () => {
+    const out = outAt(unhealthy(0, 1), 4_000n, 100n);
+    out.healthy = true;
+    out.debt = 555n;
+    out.collaterals = out.collaterals.map((slot) => ({
+      ...slot,
+      amt: 3_923n,
+      price: 570n * ORACLE_PRICE_SCALE,
+    }));
+    return out;
+  };
+
+  it('rechecks the same one-satoshi seize when the loan price changes or expires', () => {
+    const out = oneSat();
+    const dust = size(out, dollar);
+    expect(dust.plans).toHaveLength(0);
+    expect(dust.skips).toMatchObject([{ reason: 'below_swap_floor', postMaturityMode: true }]);
+    const routes = (sizing: typeof dust) =>
+      wantedBy(keyedOf({ position: sizing }), () => true, { routes: undefined, now: PRICING_NOW })
+        .routes.size;
+    expect(routes(dust)).toBe(0);
+    expect(routes(size({ ...out, debt: 20_000n }, dollar))).toBe(1);
+    expect(routes(size(out, { ...dollar, priceE8: parseUnits('20', 8) }))).toBe(1);
+    expect(routes(size(out, dollar, PRICING_NOW))).toBe(1);
+    expect(routes(size(out))).toBe(1);
+  });
+
+  it.each([
+    { decimals: 6, usd: '1', first: 10_000n },
+    { decimals: 18, usd: '2000', first: 5_000_000_000_000n },
+    { decimals: 8, usd: '3', first: 333_334n },
+  ])(
+    'keeps the first qualifying unit and a smaller swap-free sibling at $usd USD with $decimals decimals',
+    ({ decimals, usd, first }) => {
+      const out = outAt(unhealthy(0, 1, [0, 1, 2]), 4_000n, 100n);
+      out.healthy = true;
+      out.debt = first * 2n;
+      out.collaterals = out.collaterals.map((slot) => ({
+        ...slot,
+        amt: slot.index === 2 ? first : first - 1n,
+      }));
+      const { plans, skips } = size(out, { decimals, priceE8: parseUnits(usd, 8) });
+      expect(plans.map((plan) => plan.collateralIndex).toSorted((a, b) => a - b)).toEqual([1, 2]);
+      expect(skips).toMatchObject([{ collateralIndex: 0, reason: 'below_swap_floor' }]);
+    },
+  );
+
+  it('does not suppress partial bad debt or a full write-off', () => {
+    const out = oneSat();
+    out.collaterals = out.collaterals.map((slot) => ({ ...slot, amt: 1n }));
+    expect(size({ ...out, badDebt: 4n }, dollar).plans).toMatchObject([{ seizedAssets: 1n }]);
+    expect(size({ ...out, badDebt: out.debt }, dollar).plans).toMatchObject([
+      { seizedAssets: 0n, repaidUnits: 0n },
+    ]);
+  });
+
+  it('filters normal and post-maturity swaps independently', () => {
+    const out = oneSat();
+    out.healthy = false;
+    out.debt = 551n;
+    out.maxDebt = 490n;
+    out.collaterals = out.collaterals.map((slot) => ({ ...slot, amt: 1n }));
+    expect(size(out, dollar).skips).toMatchObject([
+      { reason: 'below_swap_floor', postMaturityMode: false },
+      { reason: 'below_swap_floor', postMaturityMode: true },
+    ]);
+  });
+});
 
 describe('a position bid', () => {
   it('ranks gross while a route or its curve is unknown, cold or too old to trust', () => {

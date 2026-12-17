@@ -1,20 +1,21 @@
-# soltag/tsdown handle the real compilation & ABI extraction; `forge build` is
-# NOT part of this package's build. The compiler settings below exist for ONE
-# reason: so that `forge build` + `forge verify-contract` reproduce the exact
-# bytecode soltag deployed, making block-explorer source verification a one-liner
-# (no settings archaeology). They MUST mirror soltag's effective settings:
+# viem-dlc's buildLenses (scripts/contracts.ts) handles the real compilation & ABI
+# extraction; `forge build` is NOT part of this package's build. The compiler
+# settings below exist for ONE reason: so that `forge build` + `forge
+# verify-contract` reproduce the exact bytecode deployed, making block-explorer
+# source verification a one-liner (no settings archaeology). They MUST mirror
+# the build's effective settings:
 #   - solc 0.8.35            -> root package.json `catalog.solc`
-#   - optimizer on, runs=200 -> scripts/build.ts (soltag transform options)
-#   - evm_version = osaka    -> solc 0.8.35's *default* (soltag passes none); keep
-#                               in lockstep with the catalog solc pin if bumped
-#   - bytecode_hash = none   -> scripts/build.ts (soltag transform options)
-#   - cbor_metadata = false  -> scripts/build.ts (soltag transform options); with
-#                               both, solc appends no metadata, so only a change in
-#                               generated code can move a CREATE2 address here — not
-#                               source text, not the solc version
-# With no metadata, `forge build` reproduces soltag's bytecode exactly, so explorer
-# verification is a full match. The `[profile.default]` block also lets `forge fmt
-# solidity/` run.
+#   - optimizer on, runs=200 -> fixed by viem-dlc's buildLenses
+#   - evm_version = osaka    -> scripts/contracts.ts (`evmVersion`): solc 0.8.35's
+#                               default, which the deployed singletons used
+#   - bytecode_hash = none   -> fixed by viem-dlc's buildLenses
+#   - cbor_metadata = false  -> fixed by viem-dlc's buildLenses; with both, solc
+#                               appends no metadata, so only a change in
+#                               generated code can move a CREATE2 address here —
+#                               not source text, not the solc version
+# With no metadata, `forge build` reproduces the build's bytecode exactly, so
+# explorer verification is a full match. The `[profile.default]` block also lets
+# `forge fmt solidity/` run.
 
 [profile.default]
 src = "solidity"

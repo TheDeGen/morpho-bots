@@ -41,7 +41,7 @@ describe('readBlueMarketParams', () => {
   test("reads the market's params from the chain's Blue", async () => {
     await expect(readBlueMarketParams(request)).resolves.toEqual(marketParams);
     expect(read.request).toMatchObject({
-      address: getChainAddress(8453, 'morpho'),
+      address: getChainAddress(8453, 'blue'),
       functionName: 'idToMarketParams',
       args: [marketId],
     });

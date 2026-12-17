@@ -57,7 +57,9 @@ world at each tip, `routes.ts` resolves and prices each position's route, and `p
 encodes and simulates one liquidation. Around them:
 
 - `discovery/` — candidate borrowers, listed markets and token prices from the Morpho API.
-- `state/` — the deployless lens that reads each position's live Midnight state.
+- `state/` — the lens that reads each position's live Midnight state, written inline with
+  `@morpho-org/viem-dlc/solidity`, and the read that calls it. `generate:lenses` compiles it into
+  the gitignored registry in `generated/`.
 - `runner/` and `sizing/` — pure eligibility, profitability, ranking and sizing;
   `liquidation.ts` applies them to one position reading.
 - `execution/` — the Executor calldata and the swap step; `quotes.ts` composes venue quoting.
@@ -66,8 +68,8 @@ encodes and simulates one liquidation. Around them:
 
 ## Prerequisites
 
-- Node.js `24.23.0` (`nvm use` from the repo root).
-- Bun `1.4.5` (package manager), Node `24.23.0`.
+- Node.js `24.24.0` (`nvm use` from the repo root).
+- Bun `1.4.5` (package manager), Node `24.24.0`.
 - An RPC URL for the configured chain.
 - A funded liquidator EOA private key.
 - A deployed permissionless Executor contract. If `EXECUTOOOR_ADDRESS` is unset, the bot uses the
@@ -213,8 +215,9 @@ headroom, bid at twice the base fee plus the first tip the signer would take, pr
 `firstBid` in `@repo/kit`, so a quote it accepts keeps the whole gas limit, though the signer re-reads gas and fees and may sign a smaller one. It
 also refuses a bid the step cap prices under the current base fee, which no block would include. A
 post-maturity swap's profit grows with its ramp, so its refusal holds the position only to the next
-head. It logs `plan.no_surplus` without quoting
-an alternative whose oracle surplus is worth nothing. While either USD price is unknown or expired,
+head. Sizing reports `plan.skipped` with `no_surplus` for a sub-cent swap with no positive
+oracle surplus. Preparation logs `plan.no_surplus` when a remaining alternative has no surplus
+in loan units or USD. Neither case costs a quote. While either USD price is unknown or expired,
 it logs `gas.unpriced` and declines the position before quoting it, without backing off, so the
 price write that completes its pricing prepares it again: after a restart, nothing is sent until the
 first prices load. A ceiling holds no longer than the two price readings it was priced at, so a
@@ -319,9 +322,13 @@ bun run --cwd bots/midnight-liquidation typecheck
 bunx vitest run --project midnight-liquidation
 ```
 
+`build` and `typecheck` regenerate the lens registry first; after editing the lens or a `.sol` file
+it reads, run `bun run generate:lenses` before running the tests on their own.
+
 ## Testing
 
-- `bunx vitest run --project midnight-liquidation` — unit tests for the sizing planner, the deployless lens,
+- `bunx vitest run --project midnight-liquidation` — unit tests for the sizing planner, the lens's
+  self-call guard against mock Midnight, oracle and gate contracts on a local anvil (`test/state/positions.anvil.test.ts`, skipped without `anvil`),
   discovery (the candidate + markets APIs and their shared retry loop), quoting / venue selection,
   eligibility, the exec encoder against the shared validator, the world read and the
   preparation, and scenarios that run the whole graph and its kernel against a fake chain: delisting
@@ -646,8 +653,11 @@ carry only what it reached rather than read the rest as gone.
 Separately, [src/discovery/token-prices.ts](./src/discovery/token-prices.ts) keeps a snapshot of token
 USD prices from the markets tokens endpoint, refreshed on its own timer (independent of
 `MARKETS_REFRESH_MS`, so a slow tokens fetch cannot stall the fail-closed whitelist refresh) and served
-last-known-good. It has **two consumers**:
+last-known-good. The bot uses these prices for:
 
+- the **swap floor**: sizing converts $0.01 to the smallest whole number of loan-token units worth
+  at least that much. A missing or expired loan price disables this filter, not the gas check;
+- the **gas check**: the bot converts expected profit to the chain's native token before it bids;
 - the **ranking**: positions bid at their best alternative's USD surplus net of route cost, and a preparation values
   each alternative's surplus and its interpolated route cost in the same USD scale so the two are
   subtractable;
@@ -672,8 +682,9 @@ is expected to read as unpriced.
 
 ### State lens
 
-[src/state/lens.sol.ts](./src/state/lens.sol.ts) defines a deployless Solidity lens. For each
-candidate, it:
+`readMidnightPositions` in [src/state/positions.ts](./src/state/positions.ts) is a deployless
+Solidity lens, created through the deterministic deployment proxy inside every read; startup fails
+when the chain lacks the proxy. For each candidate, it:
 
 - loads the canonical `Market` from Midnight with `toMarket(id)`;
 - reads debt, collateral bitmap, liquidation lock status, and liquidator gate status;
@@ -685,8 +696,11 @@ candidate, it:
 Slot _choice_ is deliberately offchain: which slot is worth liquidating depends on whether it needs a
 swap, which the chain cannot know.
 
-Per-candidate lens failures are isolated: one reverting oracle or malformed market leaves that row
-invalid without failing the whole batch.
+Per-candidate lens failures are isolated: one reverting oracle, malformed market or arithmetic panic
+leaves that row invalid (`valid` false) without failing the whole batch. The lens gets that by
+re-entering itself through `this` and catching the inner call. A candidate whose read runs out of
+gas is skipped instead, and a skip fails the whole world read
+(`mapLensResults: the lens skipped …`) rather than reading the position as unpriceable.
 
 ### Eligibility and math
 
@@ -704,7 +718,7 @@ valid && gateAllows && hasDebt && !locked && (block.timestamp > maturity || !hea
 - Post-maturity healthy positions use post-maturity mode, where LIF ramps from `1e18` to `maxLif` over
   60 minutes and the RCF cap is disabled.
 - Post-maturity **unhealthy** positions open both onchain gates, so the bot builds both candidate
-  plans and **retains both**, ranked best-first and attempted in order — a mode that fails falls
+  plans and ranks those that pass sizing best-first. A mode that fails falls
   through to the other in the same preparation rather than forfeiting the position. Normal mode pays the full `maxLif`
   immediately while the post-maturity LIF is still ramping, so `plan.built { postMaturityMode: false }`
   on a matured position shortly after maturity is expected behavior, not a mode-selection bug; once the
@@ -722,6 +736,11 @@ valid && gateAllows && hasDebt && !locked && (block.timestamp > maturity || !hea
   sized at the read block's LIF would leave the ramp's growth since then, plus the margin, unpaid.
 - If the position is fully bad debt, the bot emits a zero/zero plan so Midnight can realize the bad
   debt without moving tokens.
+- For any loan token, the bot skips a swap worth less than $0.01 before probing or quoting.
+  It values each slot and mode's actual seize in loan units at the market oracle price, then
+  applies the floor using the loan token's USD price. This includes vault shares that redeem
+  directly to the loan token, but excludes loan-token collateral and positions with any bad debt.
+  A skip adds no backoff. Another alternative's failure can still back off the position.
 
 All fixed-point math is integer `bigint` math and mirrors the contract's floor/ceil directions.
 
@@ -879,6 +898,9 @@ always `0`. It also carries `oldestPendingMs`, `pendingAtCeiling` and `waitingMa
 
 `plan.skipped` is deduplicated: an unchanged skip repeats at most once every 10 minutes, so count
 skipped positions per block from `tick.end.planSkipped`, not from `plan.skipped` lines.
+For `below_swap_floor`, `tick.end.dustSkipsByMarket` counts skipped alternatives by market among
+idle positions in the current snapshot, before log deduplication. It excludes positions in flight
+and can repeat held counts after a failed read. It is absent when none were skipped.
 
 `plan.built` also keeps `marketId` and `borrower` as human-readable extras. They are for an operator
 reading a single line — grouping keys on `id`.

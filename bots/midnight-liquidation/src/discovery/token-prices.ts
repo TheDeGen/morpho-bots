@@ -65,8 +65,7 @@ type TokenPriceSource = {
    * adding latency.
    *
    * `null` means "unrankable", never "worthless": callers must order unpriced candidates last rather
-   * than treating them as zero-value. The price is the API's latest indexed value with no freshness
-   * guarantee, so beyond ranking it only bounds what a liquidation spends on gas (see `prepare.ts`).
+   * than treating them as zero-value. The swap floor and gas check use only unexpired readings.
    */
   usdValueOf: (token: Address, loanUnits: bigint) => bigint | null;
   /**

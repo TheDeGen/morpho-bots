@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { PositionReading } from '../src/liquidation';
 import type { PositionQuote, QuoteDeps, WorldDeps } from '../src/sources';
-import type { LensOut } from '../src/state/lens.sol';
+import type { LensOut } from '../src/state/lens';
 
 import { CandidatesApiRefusedError, CandidatesApiUnavailableError } from '../src/errors';
 import { sizePosition } from '../src/liquidation';

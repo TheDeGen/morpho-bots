@@ -79,7 +79,7 @@ const supplying = ({
   callback,
   market: configured,
 }: Extract<BlueFundingConfig, { mode: 'supply' }>): Policy => {
-  const morpho = getChainAddress(chainId, 'morpho');
+  const morpho = getChainAddress(chainId, 'blue');
   if (!morpho || !isAddress(morpho) || morpho === zeroAddress)
     throw new InvalidValidatorConfigError(`no Blue address for chain ${chainId}`);
   const marketId = MarketUtils.getMarketId(configured);

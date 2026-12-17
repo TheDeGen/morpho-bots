@@ -18,7 +18,7 @@ import { decodeFunctionData, getAddress, isAddressEqual, pad } from 'viem';
 
 import type { MarketParams } from '../../src/market';
 import type { LiquidatorSettings } from '../../src/settings';
-import type { LensOut } from '../../src/state/lens.sol';
+import type { LensOut } from '../../src/state/lens';
 
 import { describeFailure } from '../../src/failure';
 import { LIQUIDATOR_GRAPH } from '../../src/graph';

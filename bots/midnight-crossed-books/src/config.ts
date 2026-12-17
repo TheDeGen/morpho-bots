@@ -1,7 +1,7 @@
 import type { KernelSettings, RpcEndpoints } from '@repo/kit';
 import type { Address, Chain, Hex } from 'viem';
 
-import { CrossedBooksResolver } from '@repo/contracts';
+import { CrossedBooksResolver, singleton } from '@repo/contracts';
 import { base, parseKernelSettings, rpcEndpointsFromEnvironment } from '@repo/kit';
 import { getAddress, isAddress, isAddressEqual, isHex, zeroAddress } from 'viem';
 
@@ -136,7 +136,7 @@ export const loadConfig = (env: Env = process.env): Config => {
     midnight: MIDNIGHT,
     resolver: resolverOverride
       ? getAddress(resolverOverride)
-      : CrossedBooksResolver.with(MIDNIGHT).address,
+      : singleton({ ...CrossedBooksResolver, args: [MIDNIGHT] }).address,
     endpoints: rpcEndpointsFromEnvironment(base, env, {
       role: mode.readOnly ? 'read' : 'relay',
     }),

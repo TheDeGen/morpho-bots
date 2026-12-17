@@ -1,6 +1,8 @@
-.soltag/
 abis/
 cache/
 dist/
+generated/
 out/
+src/abis.ts
+src/contracts.ts
 tsconfig.tsbuildinfo

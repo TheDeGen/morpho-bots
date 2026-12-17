@@ -2,6 +2,7 @@ import type { KernelHead } from '@repo/kernel';
 import type { Venue } from '@repo/swaps';
 import type { Hex } from 'viem';
 
+import { DETERMINISTIC_DEPLOYMENT_PROXY, withLenses } from '@morpho-org/viem-dlc/solidity';
 import { runIdAt } from '@repo/controller';
 import {
   assertContractDeployed,
@@ -27,8 +28,9 @@ import { join } from 'node:path';
 import { erc20Abi } from 'viem';
 import { getBalance, readContract } from 'viem/actions';
 
-import type { LensInput } from './state/lens.sol';
+import type { LensInput } from './state/positions';
 
+import { lenses } from '../generated/lenses.js';
 import { loadConfig } from './config';
 import { createApiCandidateSource, discoverBorrowers } from './discovery/borrowers';
 import { createListedMarketFilter, createUnionListedMarketFilter } from './discovery/markets';
@@ -40,7 +42,7 @@ import { composeQuoting } from './quotes';
 import { startLiquidator } from './run';
 import { createPlanSkipLog } from './runner/plan-skip-log';
 import { liquidatorSettings } from './settings';
-import { readMidnightLiquidationLens } from './state/lens.sol';
+import { fetchMidnightPositions } from './state/positions';
 import { createTickStats } from './stats';
 import { superviseKernelBot } from './supervise';
 
@@ -63,7 +65,11 @@ async function main() {
     midnight: config.midnight,
   });
 
-  const client = createDeploylessClient(config);
+  const client = createDeploylessClient(config).extend(withLenses(lenses));
+  await assertContractDeployed(client, DETERMINISTIC_DEPLOYMENT_PROXY, {
+    label: 'deterministic deployment proxy',
+    hint: 'the liquidation lens is created through it inside every read',
+  });
   await assertContractDeployed(client, config.executooorAddress, {
     label: 'EXECUTOOOR_ADDRESS',
     hint: 'deploy it with `bun run --filter @repo/contracts deploy:executor`',
@@ -221,8 +227,7 @@ async function main() {
   // Scoped to the lens read: viem-dlc emits per outermost request inside the scope.
   const readLens = (pairs: readonly LensInput[], at: KernelHead) =>
     withLogging(
-      () =>
-        readMidnightLiquidationLens(client, config.midnight, { pairs, blockHash: at.hash as Hex }),
+      () => fetchMidnightPositions(client, config.midnight, { pairs, blockHash: at.hash as Hex }),
       {
         logger: logger.layer,
         lens: 'midnight-liquidation',

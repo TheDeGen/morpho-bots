@@ -74,7 +74,7 @@ const fakeClient = {
   },
 };
 
-vi.mock('../../../src/infrastructure/engine/market-lens.sol', () => ({
+vi.mock('../../../src/infrastructure/engine/market-lens', () => ({
   readMarketLens: async (
     _client: unknown,
     request: { marketIds: readonly Hex[]; blockHash: Hex },

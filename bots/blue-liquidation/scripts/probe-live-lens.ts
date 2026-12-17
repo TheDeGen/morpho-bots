@@ -10,6 +10,7 @@
  */
 import type { Address, Hex } from 'viem';
 
+import { withLenses } from '@morpho-org/viem-dlc/solidity';
 import { MorphoAbi } from '@repo/contracts';
 import { base, createDeploylessClient, rpcEndpoints } from '@repo/kit';
 import { ensureError, lensKey } from '@repo/utils';
@@ -17,11 +18,12 @@ import { getAbiItem } from 'viem';
 import { getBlockNumber, getLogs, readContract } from 'viem/actions';
 
 import type { MarketParams } from '../src/market';
-import type { LensInput } from '../src/state/lens.sol';
+import type { LensInput } from '../src/state/lens';
 
+import { lenses } from '../generated/lenses.js';
 import { marketId } from '../src/market';
 import { isLiquidatable } from '../src/runner/eligibility';
-import { readBlueLiquidationLens } from '../src/state/lens.sol';
+import { readBlueLiquidationLens } from '../src/state/lens';
 
 const MORPHO: Address = '0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb';
 const LOGS_CHUNK = 4_000n;
@@ -36,7 +38,10 @@ function required(name: string): string {
 
 async function main() {
   const rpcUrl = required('RPC_URL');
-  const baseClient = createDeploylessClient({ chain: base, endpoints: rpcEndpoints(base, rpcUrl) });
+  const baseClient = createDeploylessClient({
+    chain: base,
+    endpoints: rpcEndpoints(base, rpcUrl),
+  }).extend(withLenses(lenses));
 
   const borrowEvent = getAbiItem({ abi: MorphoAbi, name: 'Borrow' });
   const head = await getBlockNumber(baseClient);

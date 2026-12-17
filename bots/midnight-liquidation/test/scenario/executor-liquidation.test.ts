@@ -125,7 +125,7 @@ const liquidateWith = (
     const outer = decodeFunctionData({ abi: Executor.abi, data: first! });
     const inner = decodeFunctionData({
       abi: MidnightAbi,
-      data: (outer.args as unknown[])[3] as Hex,
+      data: (outer.args as readonly unknown[])[3] as Hex,
     });
     const innerArgs: readonly unknown[] = inner.args;
     const args = edit([...innerArgs]);
@@ -475,7 +475,7 @@ describe('executorLiquidationValidator on Midnight', () => {
           const outer = decodeFunctionData({ abi: Executor.abi, data: first! });
           const inner = decodeFunctionData({
             abi: MidnightAbi,
-            data: (outer.args as unknown[])[3] as Hex,
+            data: (outer.args as readonly unknown[])[3] as Hex,
           });
           const innerArgs: readonly unknown[] = inner.args;
           const args = [...innerArgs];
@@ -501,7 +501,7 @@ describe('executorLiquidationValidator on Midnight', () => {
       tx(
         withCalls(exec({ seizedAssets: 0n, repaidUnits: 0n, plan: null }), ([first]) => {
           const outer = decodeFunctionData({ abi: Executor.abi, data: first! });
-          const callData = (outer.args as unknown[])[3] as Hex;
+          const callData = (outer.args as readonly unknown[])[3] as Hex;
           return [
             ExecutorEncoder.buildCall(MIDNIGHT, 0n, callData, { sender: MIDNIGHT, dataIndex: 8n }),
           ];

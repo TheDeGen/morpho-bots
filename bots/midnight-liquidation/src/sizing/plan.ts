@@ -137,7 +137,7 @@ export type LiquidationPlan = {
  * - `insufficient_headroom`: the plan's incentive headroom is below
  *   {@link PlanOptions.headroomFloorBps}, so no swap route could fund the repay. Clears on its own as
  *   the post-maturity LIF ramps, which is why a skip must not record backoff (see {@link PlanOutcome}).
- *   Never reported for a swap-free plan, which pays no route cost — see {@link gateOnHeadroom}.
+ *   Never reported for a swap-free plan, which pays no route cost — see {@link gateSwap}.
  *
  * These are **per candidate**, not per position: one slot can skip while another sizes, and a
  * matured-and-unhealthy slot can have one of its two modes gated while the other proceeds. A reason
@@ -150,6 +150,8 @@ export type PlanSkipReason =
   | 'cap_not_positive'
   | 'nothing_to_seize'
   | 'seize_rounds_to_zero'
+  | 'no_surplus'
+  | 'below_swap_floor'
   | 'insufficient_headroom'
   | 'writeoff_below_max_debt';
 
@@ -187,11 +189,8 @@ export type PlanSkip = {
   headroom?: SkippedHeadroom;
 };
 
-/**
- * Operator sizing knobs that are NOT lens-derived (so they live here, not on `PlanInput`). Sourced
- * from `config.quoting`.
- */
 type PlanOptions = {
+  minSwapValue?: bigint;
   /**
    * Headroom (in bps) shaved off the onchain repay cap when sizing a cap-binding seize-exact plan.
    * A seize-exact plan pins `seizedAssets`, so the contract re-derives `repaidUnits` at exec-block
@@ -208,7 +207,7 @@ type PlanOptions = {
    *
    * Set it too high and the gate blinds the earliest, most contested part of a maturity: the floor is
    * a pure time gate, suppressing until `headroom(t) >= floor`. `0` disables the gate. It never
-   * applies to a swap-free plan, which has no route to pay for — see {@link gateOnHeadroom}.
+   * applies to a swap-free plan, which has no route to pay for — see {@link gateSwap}.
    */
   headroomFloorBps?: number;
 };
@@ -548,7 +547,7 @@ export const planCandidates = (
   input: PlanInput,
   options: PlanOptions = {},
 ): { plans: LiquidationPlan[]; skips: PlanSkip[] } => {
-  const { seizeCapMarginBps = 0, headroomFloorBps = 0 } = options;
+  const { seizeCapMarginBps = 0, headroomFloorBps = 0, minSwapValue = 0n } = options;
   // The position-level guards below reject before any slot is examined, so they carry the inert
   // stand-in index rather than a real one.
   const none = (reason: PlanSkipReason) => ({
@@ -599,7 +598,7 @@ export const planCandidates = (
       slot,
       seizeCapMarginBps,
     )) {
-      const outcome = gateOnHeadroom(sizedMode, headroomFloorBps);
+      const outcome = gateSwap(sizedMode, headroomFloorBps, input.badDebt > 0n ? 0n : minSwapValue);
       if (outcome.plan === null) {
         skips.push({
           reason: outcome.reason,
@@ -666,18 +665,26 @@ const openModePlans = (
  * maturity auction is won in (see `rankByNetUsdSurplus`), so charging a swap-free plan for a swap
  * would forfeit the whole position.
  *
- * This exempts the ROUTE-cost floor only. Break-even still binds — the quoting layer's
+ * Break-even still binds — the quoting layer's
  * `minAcceptableAmountOut` and `assessProfitability` both hold a swap-free plan to covering the repay
  * `liquidate` will pull.
  */
-const gateOnHeadroom = (outcome: PlanOutcome, headroomFloorBps: number): PlanOutcome => {
-  if (headroomFloorBps <= 0 || outcome.plan === null || outcome.plan.swapFree) return outcome;
-  const bps = headroomBps(outcome.plan);
+const gateSwap = (
+  outcome: PlanOutcome,
+  headroomFloorBps: number,
+  minSwapValue: bigint,
+): PlanOutcome => {
+  const { plan } = outcome;
+  if (!plan || plan.swapFree) return outcome;
+  if (minSwapValue > 0n && seizedValueOf(plan.impliedSeizedAssets, plan.oraclePrice) < minSwapValue)
+    return skip(planSurplus(plan) <= 0n ? 'no_surplus' : 'below_swap_floor');
+  if (headroomFloorBps <= 0) return outcome;
+  const bps = headroomBps(plan);
   if (bps >= BigInt(headroomFloorBps)) return outcome;
   return skip('insufficient_headroom', {
     bps,
-    lif: outcome.plan.lif,
-    postMaturityMode: outcome.plan.postMaturityMode,
+    lif: plan.lif,
+    postMaturityMode: plan.postMaturityMode,
   });
 };
 

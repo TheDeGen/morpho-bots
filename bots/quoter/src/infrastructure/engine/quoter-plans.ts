@@ -57,7 +57,7 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
  * @returns Its one step.
  */
 export const fundingSteps = (targets: FundingTargets, act: FundingAct): StepSpec[] => {
-  const blue = getChainAddress(targets.chainId, 'morpho');
+  const blue = getChainAddress(targets.chainId, 'blue');
   const call =
     targets.mode === 'return'
       ? {

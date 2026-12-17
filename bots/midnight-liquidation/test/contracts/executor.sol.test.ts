@@ -7,7 +7,7 @@ import solc from 'solc';
 import { toFunctionSelector } from 'viem';
 import { describe, expect, test } from 'vitest';
 
-// Compile for Cancun and check ABI parity with the soltag Executor. The only intended
+// Compile for Cancun and check ABI parity with the `@repo/contracts` Executor. The only intended
 // behavior difference from upstream Executooor is removal of the owner gate.
 
 const CONTRACTS_DIR = join(

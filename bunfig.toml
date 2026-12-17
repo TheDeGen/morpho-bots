@@ -41,9 +41,10 @@ bun = false
 # - oxfmt, oxlint, oxlint-tsgolint: pinned to the exact peer versions @morpho-org/lint-config
 #   declares. Newer oxlint minors change rule behavior and need a matching oxlint-tsgolint; bump all
 #   three with the baseline, deliberately, in a separate change.
-# - solc: pinned exactly. solc determines the compiled bytecode of the soltag `sol` lens templates
-#   and the Executor; a silent compiler bump would invalidate the recorded explorer-verification
-#   settings (0.8.35, optimizer runs=200).
+# - solc: pinned exactly. solc determines the compiled bytecode of every viem-dlc lens and of the
+#   Executor and CrossedBooksResolver; a silent compiler bump would invalidate the recorded
+#   explorer-verification settings (0.8.35, optimizer runs=200) and move their CREATE2 addresses.
+# - oxc-parser: pinned exactly. viem-dlc's lens build parses the lens modules with it.
 # - zod: must match the zod that @morpho-org/morpho-sdk (and knip) resolve. viem's transitive
 #   `abitype` declares an optional peer on zod, so a workspace package holding a different zod major
 #   gets its own peer-variation copy of viem: two `BaseError` classes, and every cross-package

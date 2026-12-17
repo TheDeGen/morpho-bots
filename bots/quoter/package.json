@@ -9,19 +9,21 @@
   "type": "module",
   "scripts": {
     "bench:step-cost": "vitest run --config vitest.bench.config.ts",
-    "build": "tsx scripts/build.ts",
+    "build": "bun run generate:lenses && tsx scripts/build.ts",
+    "generate:lenses": "node scripts/build-lenses.ts",
     "jsdoc:check": "tsx scripts/check-jsdoc.ts",
     "prenpm:pack": "bun run --filter @repo/contracts build && bun run build",
     "npm:pack": "tsx scripts/pack-npm.ts",
     "prestart": "bun run --filter @repo/contracts build && bun run build",
     "start": "node --env-file-if-exists=.env dist/src/index.js",
     "test:e2e": "vitest run test/e2e",
-    "typecheck": "soltag && tsc --noEmit"
+    "typecheck": "bun run generate:lenses && tsc --noEmit"
   },
   "dependencies": {
     "@morpho-org/midnight-sdk": "catalog:",
-    "@morpho-org/morpho-sdk": "5.7.0",
+    "@morpho-org/morpho-sdk": "9.8.0",
     "@morpho-org/morpho-ts": "catalog:",
+    "@morpho-org/viem-dlc": "catalog:",
     "@opentelemetry/api": "catalog:",
     "@repo/contracts": "workspace:*",
     "@repo/controller": "workspace:*",
@@ -33,8 +35,6 @@
     "@repo/utils": "workspace:*",
     "@repo/validators": "workspace:*",
     "commander": "15.0.0",
-    "solc": "catalog:",
-    "soltag": "catalog:",
     "viem": "catalog:",
     "yaml": "2.9.1"
   },
@@ -44,6 +44,8 @@
     "@types/node": "catalog:",
     "esbuild": "catalog:",
     "execa": "catalog:",
+    "oxc-parser": "catalog:",
+    "solc": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

@@ -1,5 +1,5 @@
 import type { LiquidationPlan } from '../sizing/plan';
-import type { LensOut } from '../state/lens.sol';
+import type { LensOut } from '../state/lens';
 
 import { ORACLE_PRICE_SCALE } from '../constants';
 import { mulDivDown } from '../sizing/math';

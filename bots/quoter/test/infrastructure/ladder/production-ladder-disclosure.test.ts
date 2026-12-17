@@ -48,7 +48,7 @@ const market = {
   continuousFee: 0,
 } as unknown as IMarket;
 
-vi.mock('../../../src/infrastructure/engine/market-lens.sol', () => ({
+vi.mock('../../../src/infrastructure/engine/market-lens', () => ({
   readMarketLens: async () => new Map(),
   lensMarket: () => market,
 }));

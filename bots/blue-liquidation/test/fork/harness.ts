@@ -1,7 +1,8 @@
 import type { ChildProcess } from 'node:child_process';
 import type { Address, Hex } from 'viem';
 
-import { Executor, MorphoAbi } from '@repo/contracts';
+import { withLenses } from '@morpho-org/viem-dlc/solidity';
+import { Executor, MorphoAbi, singleton } from '@repo/contracts';
 import { base, createDeploylessClient, rpcEndpoints } from '@repo/kit';
 import { ensureError, lensKey, mulDivDown } from '@repo/utils';
 import { spawn } from 'node:child_process';
@@ -20,8 +21,9 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
 import type { MarketParams } from '../../src/market';
 
+import { lenses } from '../../generated/lenses.js';
 import { marketId } from '../../src/market';
-import { readBlueLiquidationLens } from '../../src/state/lens.sol';
+import { readBlueLiquidationLens } from '../../src/state/lens';
 
 export const MORPHO = '0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb' as Address;
 export const SWAP_ROUTER_02 = '0x2626664c2603336E57B271c5C0b26F421741e481' as Address; // Base Uniswap SwapRouter02
@@ -174,7 +176,7 @@ export async function deployExecutor(test: TestClient, rpcUrl: string): Promise<
   const wallet = createWalletClient({ account, chain: base, transport: http(rpcUrl) }).extend(
     publicActions,
   );
-  const { address, factory, factoryData } = Executor.with();
+  const { address, factory, factoryData } = singleton(Executor);
   const existing = await wallet.getCode({ address });
   if (existing && existing !== '0x') return address;
   const hash = await wallet.sendTransaction({ to: factory, data: factoryData });
@@ -225,7 +227,9 @@ export async function seedUnhealthyPosition(
     'supplyCollateral',
   );
   const lens = await readBlueLiquidationLens(
-    createDeploylessClient({ chain: base, endpoints: rpcEndpoints(base, rpcUrl) }),
+    createDeploylessClient({ chain: base, endpoints: rpcEndpoints(base, rpcUrl) }).extend(
+      withLenses(lenses),
+    ),
     MORPHO,
     { pairs: [{ params: MARKET, borrower: account.address }] },
   );

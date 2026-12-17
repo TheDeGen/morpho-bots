@@ -19,7 +19,7 @@ import type { PlanSkipLog } from './runner/plan-skip-log';
 import type { LiquidatorSettings } from './settings';
 import type { LiquidationPlan } from './sizing/plan';
 import type { WorldDeps } from './sources';
-import type { LensOut } from './state/lens.sol';
+import type { LensOut } from './state/positions';
 import type { TickStats } from './stats';
 
 import { listedAt } from './discovery/markets';
@@ -230,6 +230,11 @@ const declareSources = (g: GraphBuilder, { settings, deps }: Declared) => {
     },
   });
   const prices = keyedLevel(g, 'prices', priceReads);
+  const pricesCheckedAt = g.fold('prices.checkedAt', {
+    reads: { prices: watch(prices) },
+    initial: 0,
+    applyInput: (_, input) => ({ state: input.stamp.at }),
+  });
   const now = g.fold('now', {
     reads: { at: every(clock), start: every(start) },
     initial: 0,
@@ -237,7 +242,7 @@ const declareSources = (g: GraphBuilder, { settings, deps }: Declared) => {
       state: Math.max(at, input.from === 'start' ? input.value.at : input.value),
     }),
   });
-  return { start, markets, prices, now };
+  return { start, markets, prices, pricesCheckedAt, now };
 };
 
 /** The world read at its head, as the whitelist stands when the read runs. */
@@ -279,7 +284,9 @@ const readListedWorld =
  */
 const declareWorld = (b: Bot, declared: Declared) => {
   const { settings, deps } = declared;
-  const { start, markets, prices, now } = b.raw((g) => declareSources(g, declared));
+  const { start, markets, prices, pricesCheckedAt, now } = b.raw((g) =>
+    declareSources(g, declared),
+  );
   const world = b.source('world', {
     level: 'positions',
     at: 'tip',
@@ -296,10 +303,14 @@ const declareWorld = (b: Bot, declared: Declared) => {
   });
   const sizing = b.derive('positions.sizing', {
     over: positions,
-    project: ({ value, read }) => {
+    project: ({ value, read, inputs }) => {
       const reading = readingAt(value, read.basis);
-      return reading && sizePosition(reading, settings.sizing);
+      return (
+        reading &&
+        sizePosition(reading, settings.sizing, { prices: inputs.prices.keys, now: inputs.now })
+      );
     },
+    options: { with: { prices: latest(prices), now: latest(pricesCheckedAt) } },
   });
   const { routeWrites, routes, curveWrites, curves, pricing } = b.raw((g) => {
     const routeWrites = g.node<KeyedWrite<RouteLevel>>('routes.reads');
@@ -319,11 +330,20 @@ const declareWorld = (b: Bot, declared: Declared) => {
   });
   const bids = b.derive('liquidations.bids', {
     over: sizing,
-    project: ({ value: sized, inputs: { pricing: current, now: at } }) =>
+    project: ({ value: sized, inputs }) =>
       sized.plans.length === 0
         ? undefined
-        : { bid: positionBid(sized, current, at), task: taskOf(sized) },
-    options: { with: { pricing: latest(pricing), now: latest(now) } },
+        : {
+            bid: positionBid(sized, inputs.pricing, Math.max(inputs.now, inputs.pricesCheckedAt)),
+            task: taskOf(sized),
+          },
+    options: {
+      with: {
+        pricing: latest(pricing),
+        now: latest(now),
+        pricesCheckedAt: latest(pricesCheckedAt),
+      },
+    },
   });
   const priced = b.derive('positions.priced', {
     over: positions,

@@ -14,8 +14,6 @@
     "@repo/engine": "workspace:*",
     "@repo/kit": "workspace:*",
     "@repo/utils": "workspace:*",
-    "solc": "catalog:",
-    "soltag": "catalog:",
     "tsx": "catalog:"
   },
   "devDependencies": {

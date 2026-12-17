@@ -1,5 +1,6 @@
 import type { Address, Hex } from 'viem';
 
+import { withLenses } from '@morpho-org/viem-dlc/solidity';
 import { MorphoAbi } from '@repo/contracts';
 import { runIdAt } from '@repo/controller';
 import { createLedgerStore } from '@repo/kernel';
@@ -21,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { ForkHandle, TestClient } from './harness';
 
+import { lenses } from '../../generated/lenses.js';
 import { loadConfig } from '../../src/config';
 import { expectedLoanOut } from '../../src/execution/swap-step';
 import { LIQUIDATOR_GRAPH } from '../../src/graph';
@@ -29,7 +31,7 @@ import { marketId } from '../../src/market';
 import { startLiquidator } from '../../src/run';
 import { isLiquidatable } from '../../src/runner/eligibility';
 import { liquidatorSettings } from '../../src/settings';
-import { readBlueLiquidationLens } from '../../src/state/lens.sol';
+import { readBlueLiquidationLens } from '../../src/state/lens';
 import { createTickStats } from '../../src/stats';
 import { replayFile } from '../scenario/bot';
 import {
@@ -110,7 +112,7 @@ describe.skipIf(!FORK_URL)(
       });
       const account = liquidatorAccount(config);
       const logger = createLogger('info', { env: {} });
-      const client = createDeploylessClient(config);
+      const client = createDeploylessClient(config).extend(withLenses(lenses));
       const seeded = await readBlueLiquidationLens(client, MORPHO, {
         pairs: [{ params: MARKET, borrower }],
       });

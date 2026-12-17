@@ -215,6 +215,7 @@ export const transactionKernelSpec = (parameters: {
       client,
       signer,
       maxFeePerGasWei: limits.maxFeePerGasWei,
+      maxPriorityFeePerGasWei: settings.maxPriorityFeePerGasWei,
       maxGasLimit: limits.maxGasLimit,
       materialize: () => Promise.reject(new NoCommitmentsError([])),
       logger,

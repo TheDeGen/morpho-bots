@@ -31,7 +31,7 @@ export const readBlueMarketParams: BlueMarketParamsReader = async (request) => {
     'callback-market-params',
     () =>
       readContractRestructured(client, {
-        address: getChainAddress(request.chainId, 'morpho'),
+        address: getChainAddress(request.chainId, 'blue'),
         abi: blueAbi,
         functionName: 'idToMarketParams',
         args: [request.marketId],

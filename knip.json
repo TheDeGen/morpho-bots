@@ -3,10 +3,11 @@
   "exclude": ["enumMembers", "classMembers"],
   "ignoreBinaries": ["forge", "helm", "mkfifo"],
   "ignore": ["deploy/betterstack/**", "deploy/*/betterstack/**"],
+  "ignoreIssues": { "bots/midnight-liquidation/src/state/positions.ts": ["exports"] },
   "workspaces": {
     ".": {
       "entry": ["oxfmt.config.mts"],
-      "ignoreDependencies": ["tsx"]
+      "ignoreDependencies": ["tsx", "@morpho-org/viem-dlc"]
     },
     "packages/typescript-config": {},
     "packages/utils": {},
@@ -43,23 +44,27 @@
       "entry": [
         "src/index.ts",
         "scripts/seed-liquidatable-positions.ts",
-        "scripts/seed-loan-collateral-position.ts"
+        "scripts/seed-loan-collateral-position.ts",
+        "test/lenses.ts"
       ]
     },
     "bots/blue-liquidation": {
-      "entry": ["src/index.ts", "scripts/probe-live-lens.ts"]
+      "entry": ["src/index.ts", "scripts/probe-live-lens.ts", "test/lenses.ts"]
+    },
+    "bots/roller": {
+      "entry": ["src/index.ts", "test/lenses.ts"]
     },
     "bots/vault-v1-reallocation": {
-      "entry": ["src/index.ts", "scripts/probe-live-lens.ts"],
+      "entry": ["src/index.ts", "scripts/probe-live-lens.ts", "test/lenses.ts"],
       "ignoreDependencies": ["@repo/contracts"]
     },
     "bots/vault-v2-reallocation": {
-      "entry": ["src/index.ts", "scripts/probe-live-lens.ts"],
+      "entry": ["src/index.ts", "scripts/probe-live-lens.ts", "test/lenses.ts"],
       "ignoreDependencies": ["@repo/contracts"]
     },
     "bots/monitor": {
       "ignore": ["src/generated/**"],
-      "entry": ["src/index.ts", "scripts/create-channels.ts"]
+      "entry": ["src/index.ts", "scripts/create-channels.ts", "test/supervise.fixture.ts"]
     },
     "bots/midnight-crossed-books": {
       "ignore": ["src/infrastructure/*/generated/**"]

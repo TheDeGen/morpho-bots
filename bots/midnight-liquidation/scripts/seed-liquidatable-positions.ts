@@ -17,7 +17,7 @@
  * offer/ratifier path before the other N-1 are touched). `--dry-run` runs discovery + all
  * cryptographic self-checks + prints the capital plan, and sends nothing.
  *
- * The package script builds the Node bundle with the soltag transform before running it. `--config`
+ * The package script builds the Node bundle, lens registry included, before running it. `--config`
  * is this tool's OWN swap-route file (it needs a WETH route to fund the seed swaps); it is unrelated
  * to the bot's runtime, which no longer uses a swap-config file:
  *   RPC_URL=... PRIVATE_KEY_LENDER=0x... PRIVATE_KEY_BORROWER=0x... \
@@ -28,6 +28,7 @@
  */
 import type { AbiEvent, Address, Hex, PublicClient, WalletClient } from 'viem';
 
+import { withLenses } from '@morpho-org/viem-dlc/solidity';
 import { MidnightAbi } from '@repo/contracts';
 import {
   base,
@@ -62,8 +63,9 @@ import type { ApiMarket } from '../src/discovery/markets';
 import type { CollateralParams, Market } from '../src/execution/encode-call';
 import type { Offer } from './seed/offers';
 
+import { lenses } from '../generated/lenses.js';
 import { mulDivDown, mulDivUp } from '../src/sizing/math';
-import { readMidnightLiquidationLens } from '../src/state/lens.sol';
+import { fetchMidnightPositions } from '../src/state/positions';
 import { ORACLE_ABI, SWAP_ROUTER_ABI, WETH_ABI } from './seed/abis';
 import { encodeRatifierData, hashOffer, isLeaf, signOfferTree, toId } from './seed/offers';
 import { DEFAULT_TICK_SPACING, priceToTick, tickToPrice } from './seed/price-tick';
@@ -573,7 +575,7 @@ async function main() {
   const deploylessClient = createDeploylessClient({
     chain: base,
     endpoints: rpcEndpoints(base, rpcUrl),
-  });
+  }).extend(withLenses(lenses));
   const accountA = privateKeyToAccount(keyA, {
     nonceManager: createNonceManager({ source: jsonRpc() }),
   });
@@ -877,11 +879,11 @@ async function main() {
     borrower: accountB.address,
     caller: zeroAddress,
   }));
-  let lensOut = await readMidnightLiquidationLens(deploylessClient, MIDNIGHT, { pairs });
+  let lensOut = await fetchMidnightPositions(deploylessClient, MIDNIGHT, { pairs });
   for (let attempt = 1; attempt < SIMULATE_RETRIES; attempt++) {
     if (!positions.some((p) => !lensOut.get(lensKey(p.id, accountB.address))?.hasDebt)) break;
     await sleep(RETRY_DELAY_MS);
-    lensOut = await readMidnightLiquidationLens(deploylessClient, MIDNIGHT, { pairs });
+    lensOut = await fetchMidnightPositions(deploylessClient, MIDNIGHT, { pairs });
   }
   let healthy = 0;
   for (const p of positions) {

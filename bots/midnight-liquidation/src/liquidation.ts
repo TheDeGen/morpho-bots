@@ -4,14 +4,14 @@ import type { Address, Hex } from 'viem';
 
 import { task } from '@repo/controller';
 import { curveIsTrusted, selectFromCurve, venuePairKey } from '@repo/swaps';
-import { mulDivDown } from '@repo/utils';
+import { mulDivDown, mulDivUp } from '@repo/utils';
 import { getAddress, parseUnits } from 'viem';
 
 import type { PricedToken } from './discovery/token-prices';
 import type { LiquidationPlan, PlanSkip } from './sizing/plan';
-import type { LensOut } from './state/lens.sol';
+import type { LensOut } from './state/positions';
 
-import { usdValueOf } from './discovery/token-prices';
+import { USD_PRICE_SCALE_DECIMALS, usdValueOf } from './discovery/token-prices';
 import { expectedLoanOut } from './execution/swap-step';
 import { planInputFromLens } from './runner/eligibility';
 import { rankByNetUsdSurplus, scoreNetOfRouteCost } from './runner/ranking';
@@ -64,15 +64,26 @@ export type Sizing = Readonly<{
   block: number;
 }>;
 
+const MIN_SWAP_USD = parseUnits('0.01', USD_PRICE_SCALE_DECIMALS);
+
 export const sizePosition = (
   { out, block }: Pick<PositionReading, 'out' | 'block'>,
   options: SizingOptions,
-): Sizing => ({
-  ...planCandidates(planInputFromLens(out), options),
-  loanToken: out.market.loanToken,
-  collateralTokens: out.market.collateralParams.map((collateral) => collateral.token),
-  block,
-});
+  { prices, now }: { prices: Readings<PricedToken>; now: number },
+): Sizing => {
+  const { loanToken, collateralParams } = out.market;
+  const loan = liveAt(prices, getAddress(loanToken), now);
+  const minSwapValue =
+    loan && loan.priceE8 > 0n
+      ? mulDivUp(MIN_SWAP_USD, parseUnits('1', loan.decimals), loan.priceE8)
+      : 0n;
+  return {
+    ...planCandidates(planInputFromLens(out), { ...options, minSwapValue }),
+    loanToken,
+    collateralTokens: collateralParams.map((collateral) => collateral.token),
+    block,
+  };
+};
 
 /**
  * The pair a collateral sells through for a loan token, keyed by {@link routeKeyOf}. `null` when no

@@ -931,6 +931,21 @@ export const MUTATIONS: readonly Mutation[] = [
     replace: '',
   },
   {
+    id: 'the predecessor rule holds a step that bids nothing',
+    find: "    if (plan.steps[plan.cursor]?.kind !== 'tx') return undefined;\n",
+    replace: '',
+  },
+  {
+    id: 'the slot refuses a latched re-bid before it can wait',
+    find: "      if (wait === 'include') {\n        plan.phase = wait;\n        continue;\n      }\n",
+    replace: '',
+  },
+  {
+    id: 'the slot parks a step behind its predecessor before re-checking it',
+    find: "      if (wait === 'include') {",
+    replace: '      if (wait) {',
+  },
+  {
     id: 'a plan waiting in ready bids before its resolved nonce settles it',
     find: "      if (record && resolution) settleByWinner(s, out, { plan, record, resolution });\n      else if (plan.phase === 'ready') advance(s, out, plan)",
     replace:

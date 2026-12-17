@@ -6,7 +6,7 @@ import { composeMultiVenueQuoting } from '@repo/swaps';
 import { isAddressEqual } from 'viem';
 
 import type { LiquidationPlan } from './sizing/plan';
-import type { LensOut } from './state/lens.sol';
+import type { LensOut } from './state/lens';
 
 import { expectedLoanOut } from './execution/swap-step';
 

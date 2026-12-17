@@ -12,20 +12,21 @@
     "./solidity/*": "./solidity/*"
   },
   "scripts": {
-    "generate": "tsx scripts/codegen.ts && oxfmt src/abis.ts src/contracts.ts",
-    "build": "soltag && tsx scripts/build.ts && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "generate": "node scripts/contracts.ts",
+    "build": "bun run generate && tsx scripts/build.ts && tsc -p tsconfig.build.json --emitDeclarationOnly",
     "deploy:executor": "bun run build && tsx scripts/deploy-executor.ts",
-    "typecheck": "soltag && tsc --noEmit",
+    "typecheck": "bun run build && tsc --noEmit",
     "format:sol": "forge fmt",
     "format:sol:check": "forge fmt --check",
     "deploy:crossed-books-resolver": "bun run build && tsx scripts/deploy-crossed-books-resolver.ts"
   },
   "devDependencies": {
+    "@morpho-org/viem-dlc": "catalog:",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "esbuild": "catalog:",
+    "oxc-parser": "catalog:",
     "solc": "catalog:",
-    "soltag": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "viem": "catalog:",

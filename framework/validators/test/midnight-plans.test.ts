@@ -8,6 +8,7 @@ import {
   midnightAbi,
   Offer,
   Tree,
+  type TreeCreateParams,
 } from '@morpho-org/midnight-sdk';
 import { getChainAddress } from '@morpho-org/morpho-ts';
 import { encodeFunctionResult, zeroAddress } from 'viem';
@@ -180,7 +181,7 @@ describe('Midnight plans, as the validator reads them', () => {
       });
       const publish = plan.steps.at(-1)!;
       expect(publish.payload).toBeUndefined();
-      expect(Tree.create(publish.witness as never).root).toBe(tree.root);
+      expect(Tree.create(publish.witness as TreeCreateParams).root).toBe(tree.root);
     }
   });
 

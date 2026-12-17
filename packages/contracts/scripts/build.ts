@@ -1,9 +1,7 @@
 import { build as esbuild } from 'esbuild';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { transformSolTemplates } from 'soltag/unplugin';
 
 // This script lives in `scripts/`, so paths resolve against the package root one level up.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,8 +12,6 @@ const DIST_DIR = join(ROOT, 'dist');
 rmSync(DIST_DIR, { recursive: true, force: true });
 
 const SRC_DIR = join(ROOT, 'src');
-const ESCAPED = SRC_DIR.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const INCLUDE = new RegExp(`^${ESCAPED}/.*\\.tsx?$`);
 
 await esbuild({
   entryPoints: [join(SRC_DIR, 'index.ts')],
@@ -24,25 +20,6 @@ await esbuild({
   bundle: true,
   platform: 'node',
   format: 'esm',
-  plugins: [
-    {
-      name: 'soltag-contracts',
-      setup(build) {
-        build.onLoad({ filter: INCLUDE }, async ({ path }) => {
-          const source = await readFile(path, 'utf8');
-          const transformed = transformSolTemplates(source, path, {
-            // Keep compiler metadata disabled and settings in sync with `foundry.toml`. Anything solc
-            // appends to init code changes the pinned CREATE2 address.
-            solc: {
-              optimizer: { enabled: true, runs: 200 },
-              metadata: { bytecodeHash: 'none', appendCBOR: false },
-            },
-          });
-          return { contents: transformed?.code ?? source, loader: 'ts' };
-        });
-      },
-    },
-  ],
 });
 
 // Emit ABI-array exports from the built bundle as JSON for consumers that need files.

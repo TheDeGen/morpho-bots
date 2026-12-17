@@ -19,11 +19,13 @@
  */
 import { getChainAddresses } from '@morpho-org/blue-sdk';
 import { fetchAccrualVault, metaMorphoAbi } from '@morpho-org/blue-sdk-viem';
+import { withLenses } from '@morpho-org/viem-dlc/solidity';
 import { base, createDeploylessClient, ethereum as mainnet, rpcEndpoints } from '@repo/kit';
 import { ensureError } from '@repo/utils';
 import { getAddress } from 'viem';
 import { getBlock, getBlockNumber, readContract } from 'viem/actions';
 
+import { lenses } from '../generated/lenses.js';
 import { fetchVaults } from '../src/vault-data';
 import { InvalidProbeConfigError } from './errors';
 
@@ -68,9 +70,11 @@ async function main() {
   // Any address works — `isAllocator` is just another field to compare.
   const eoa = getAddress(process.env.EOA?.trim() ?? `0x${'11'.repeat(20)}`);
 
-  const client = createDeploylessClient({ chain, endpoints: rpcEndpoints(chain, rpcUrl) });
+  const client = createDeploylessClient({ chain, endpoints: rpcEndpoints(chain, rpcUrl) }).extend(
+    withLenses(lenses),
+  );
   const blockNumber = (await getBlockNumber(client)) - HEAD_LAG;
-  const { morpho, adaptiveCurveIrm } = getChainAddresses(chainId);
+  const { blue: morpho, adaptiveCurveIrm } = getChainAddresses(chainId);
   console.log(
     `[probe] chain ${chainId} · vault ${vault} · block ${blockNumber}\n` +
       `[probe] morpho ${morpho} · adaptiveCurveIrm ${adaptiveCurveIrm}`,
@@ -87,7 +91,7 @@ async function main() {
   const sdkStart = Date.now();
   const [block, accrualVault] = await Promise.all([
     getBlock(client, { blockNumber }),
-    fetchAccrualVault(vault, client, { chainId, blockNumber }),
+    fetchAccrualVault(vault, client, { blockNumber }),
   ]);
   const accrued = accrualVault.accrueInterest(block.timestamp);
   const sdkMs = Date.now() - sdkStart;
@@ -125,7 +129,9 @@ async function main() {
       rows.push(compare(`market[${index}]`, lensMarket.id, '<missing>'));
       continue;
     }
-    const market = allocation.position.market;
+    // The SDK's vault accrual leaves a market the vault holds no shares in at its stored timestamp.
+    const position = allocation.position.accrueInterest(block.timestamp);
+    const market = position.market;
     const at = (field: string) => `market[${index}].${field}`;
     rows.push(
       compare(at('id'), lensMarket.id, market.id),
@@ -149,7 +155,7 @@ async function main() {
         market.totalBorrowAssets,
       ),
       compare(at('cap'), lensMarket.cap, allocation.config.cap),
-      compare(at('vaultAssets'), lensMarket.vaultAssets, allocation.position.supplyAssets),
+      compare(at('vaultAssets'), lensMarket.vaultAssets, position.supplyAssets),
       compare(at('rateAtTarget'), lensMarket.rateAtTarget, market.rateAtTarget ?? 0n),
       compare(at('isIdle'), lensMarket.isIdle, market.isIdle),
     );

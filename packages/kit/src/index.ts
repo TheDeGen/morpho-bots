@@ -30,7 +30,7 @@ export type { Finality } from './kernel-chain';
 export { blockTagAt, callAt, createKernelChain, parseFinality } from './kernel-chain';
 export { createKernelEffects, createMarketTip, firstBid, gasLimitFor } from './kernel-effects';
 export type { KernelSettings } from './kernel-settings';
-export { fundsStepBid, parseKernelSettings } from './kernel-settings';
+export { fundsStepBid, parseKernelSettings, parseMaxPriorityFeePerGasWei } from './kernel-settings';
 export type { LiveLog, LiveLogOptions } from './live-log';
 export { declareLiveLog, LIVE_PART_BYTES, LIVE_PROTOCOL } from './live-log';
 export type { BotLogger, CreateLoggerOptions, LogContext, Logger, LogLevel } from './logger';

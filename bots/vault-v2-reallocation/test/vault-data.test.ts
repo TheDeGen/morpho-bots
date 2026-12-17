@@ -4,7 +4,7 @@ import { getChainAddresses } from '@morpho-org/blue-sdk';
 import { getAddress, parseUnits } from 'viem';
 import { describe, expect, it } from 'vitest';
 
-import type { LensVaultOut } from '../src/state/lens.sol';
+import type { LensVaultOut } from '../src/vault-data';
 
 import { InvalidVaultError } from '../src/errors';
 import { toVaultV2Data } from '../src/vault-data';

@@ -13,7 +13,7 @@ import { blueFundingValidator } from '../src';
 import { itReadsAsRecorded } from './recorded-readings';
 
 const CHAIN_ID = 8453;
-const MORPHO = getChainAddress(CHAIN_ID, 'morpho');
+const MORPHO = getChainAddress(CHAIN_ID, 'blue');
 const USDC = getChainAddress(CHAIN_ID, 'usdc');
 const SIGNER = getAddress('0x4444444444444444444444444444444444444444');
 const MAKER = getAddress('0x5555555555555555555555555555555555555555');

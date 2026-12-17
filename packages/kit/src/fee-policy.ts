@@ -18,8 +18,8 @@ function bumped(previous: bigint): bigint {
 
 /**
  * Computes the replacement fees for a stuck tx, or returns `capped` when either required fee bump
- * would exceed `capPerGas`, the bid's own per-gas cap. Base-fee headroom is capped at `capPerGas`
- * rather than treated as a required bump. Pure.
+ * would exceed the bid's own per-gas cap. Base-fee headroom
+ * is capped at `capPerGas` rather than treated as a required bump. Pure.
  */
 export function bumpFees({
   maxFeePerGas,
@@ -56,14 +56,22 @@ const FIRST_TIP_DIVISOR = 4n;
 
 /**
  * First-send fees from the current base fee under the cap `capPerGas`: a tip of a quarter of the
- * cap rounded up, at most 1 gwei and at most `marketTip` (at least 1 wei), so a stuck send can
- * re-bid, and a 2×-base-fee headroom max within the cap. {@link bumpFees} returns `capped` once
- * either required fee bump would exceed the cap. Pure.
+ * cap rounded up, at most 1 gwei and at most `marketTip` (with a 1 wei floor), further limited by
+ * the optional priority fee ceiling. The max fee includes 2× base-fee headroom within the cap. Pure.
  */
-export function initialFees(baseFee: bigint, capPerGas: bigint, marketTip?: bigint): Fees {
+export function initialFees(
+  baseFee: bigint,
+  capPerGas: bigint,
+  {
+    marketTip,
+    maxPriorityFeePerGasWei,
+  }: { marketTip?: bigint; maxPriorityFeePerGasWei?: bigint } = {},
+): Fees {
   const quarterTip = bigintMin(MAX_FIRST_TIP_WEI, mulDivUp(capPerGas, 1n, FIRST_TIP_DIVISOR));
-  const maxPriorityFeePerGas =
+  const tip =
     marketTip === undefined ? quarterTip : bigintMin(quarterTip, marketTip === 0n ? 1n : marketTip);
+  const maxPriorityFeePerGas =
+    maxPriorityFeePerGasWei === undefined ? tip : bigintMin(tip, maxPriorityFeePerGasWei);
   const maxFeePerGas = bigintMin(baseFee * 2n + maxPriorityFeePerGas, capPerGas);
   return { maxFeePerGas, maxPriorityFeePerGas };
 }

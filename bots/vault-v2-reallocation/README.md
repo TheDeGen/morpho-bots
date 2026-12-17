@@ -23,8 +23,9 @@ reallocation. `encode.ts` builds the adapter calldata. Around them:
 
 - `strategies/` — the pure strategies; `reallocation.ts` turns a strategy's answer into legs and
   evidence, and `math.ts` holds the shared math.
-- `state/` — the deployless lens; `vault-data.ts` and `vault-checks.ts` read a vault and check it
-  at startup.
+- `vault-data.ts` — the vault lens, written inline with `@morpho-org/viem-dlc/solidity`, and the
+  read that calls it; `vault-checks.ts` checks each vault at startup. `generate:lenses`
+  compiles the lens into the gitignored registry in `generated/`.
 - `strategy-config.ts` and `stats.ts` — per-vault overrides and per-tick counters.
 
 ## How it works
@@ -34,8 +35,8 @@ uses the key. The whitelist is read at the kernel's first head and then at the f
 `REALLOCATION_INTERVAL_MS` (default 10 min); each vault is its own key, so one vault's reallocation
 never waits on another's. Per read, per whitelisted vault:
 
-1. Fetch a snapshot pinned to the kernel head's block hash in **one** batch via the deployless lens in
-   [src/state/lens.sol.ts](./src/state/lens.sol.ts): the VaultV2 factory identity, the EOA's
+1. Fetch a snapshot pinned to the kernel head's block hash in **one** batch via the deployless lens
+   `readVaultV2Snapshots` in [src/vault-data.ts](./src/vault-data.ts): the VaultV2 factory identity, the EOA's
    `isAllocator` bit, the idle balance, the (factory-classified) adapter set, the accrued
    `totalAssets`, and per market the params, accrued Blue state, the adapter's position,
    `rateAtTarget`, and the `absoluteCap`/`relativeCap`/`allocation` triple for the market,
@@ -45,7 +46,7 @@ never waits on another's. Per read, per whitelisted vault:
    the state each market would hold once accrued at that block, and the whole whitelist is **one
    batched lens read per pass**. TypeScript only advances the IRM's `rateAtTarget`
    (`advanceRateAtTarget` from `@repo/utils`). No Morpho API dependency. A vault served in an
-   unsupported shape is marked failed for that read. If the lens declines any vault, the whole read
+   unsupported shape is marked failed for that read. If the lens skips any vault, the whole read
    fails and every vault keeps its last reading until that reading expires.
 2. Re-check the snapshot's `isAllocator` bit (`allocator.missing_role` and no act while absent; a
    fresh grant is picked up on the next read), and that the vault's adapter is still the one the
@@ -211,6 +212,9 @@ which also joins to this bot's own events keyed on `vault`.
 bunx vitest run --project vault-v2-reallocation
 ```
 
+`build` and `typecheck` regenerate the lens registry first; after editing the lens or a `.sol` file
+it reads, run `bun run generate:lenses` before running the tests on their own.
+
 Pure unit tests cover both strategies (delta output, idle folding/top-up, three-level cap pools),
 the cap/IRM math, multicall encoding (decode round-trip incl. leg ordering), config loading,
 strategy-config resolution, revert decoding, lens-row shaping/validation, and the reallocation
@@ -226,7 +230,7 @@ RPC_URL=… CHAIN_ID=8453 VAULT=0x… \
   bun run --cwd bots/vault-v2-reallocation probe:lens
 ```
 
-and `DRY_RUN` against a live RPC for the full read → strategy → simulate path. Known live-evidence
-gap: every live vault runs `MorphoMarketV1AdapterV2`, so the lens's original-generation
-(`marketParamsList`) branch has no live counterpart — it mirrors the SDK's exact call sequence and
-is exercised at the TS layer only.
+and `DRY_RUN` against a live RPC for the full read → strategy → simulate path. Known test gap: the
+pinned fork vault runs `MorphoMarketV1AdapterV2`, so the fork suite never reaches the lens's
+original-generation (`marketParamsList`) branch; live vaults on that adapter exist, and the probe
+reads them.

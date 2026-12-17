@@ -66,6 +66,20 @@ describe('parseKernelSettings', () => {
     expect(settings.maxSpendWei).toBe(parseEther('0.0075'));
   });
 
+  it('reads a zero or positive priority fee ceiling', () => {
+    expect(configured({ MAX_PRIORITY_FEE_GWEI: '' }).maxPriorityFeePerGasWei).toBeUndefined();
+    expect(configured({ MAX_PRIORITY_FEE_GWEI: '0' }).maxPriorityFeePerGasWei).toBe(0n);
+    expect(feeCapped({ MAX_PRIORITY_FEE_GWEI: '0.0125' }).maxPriorityFeePerGasWei).toBe(
+      parseGwei('0.0125'),
+    );
+  });
+
+  it('refuses a blank priority fee ceiling', () => {
+    expect(refusal(() => configured({ MAX_PRIORITY_FEE_GWEI: ' ' }))).toMatchObject({
+      setting: 'MAX_PRIORITY_FEE_GWEI',
+    });
+  });
+
   it('prices the default gas ceiling at the fee cap when the bot configures no spend bounds', () => {
     const settings = feeCapped({ MAX_SPEND_ETH: undefined, MAX_GAS_LIMIT: undefined });
     expect(settings.maxGasLimit).toBe(DEFAULT_MAX_GAS_LIMIT);
@@ -89,6 +103,7 @@ describe('parseKernelSettings', () => {
 
   it.each([
     ['MAX_FEE_GWEI', ['0', '0.0000000004', '1.0000000001', '-1', '1e3', '0x10', '.5']],
+    ['MAX_PRIORITY_FEE_GWEI', ['0.0000000001', '-1', '1e3']],
     ['MAX_SPEND_ETH', ['0', '0.0000000000000000001', '-1', '1e-3', 'abc']],
     ['MAX_GAS_LIMIT', ['20999', '1.5', '-21000', '0x5208']],
     ['FINALITY_8453', ['latest', '0', '-1', '1.5', '1000000']],

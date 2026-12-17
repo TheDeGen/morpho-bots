@@ -18,14 +18,15 @@ welcome.
 
 ## Bots
 
-| Bot                                                      | Description                                             | Docs                                              |
-| -------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------- |
-| [blue-liquidation](./bots/blue-liquidation/)             | Liquidates eligible Morpho Blue positions               | [README](./bots/blue-liquidation/README.md)       |
-| [midnight-liquidation](./bots/midnight-liquidation/)     | Liquidates eligible Midnight positions                  | [README](./bots/midnight-liquidation/README.md)   |
-| [midnight-crossed-books](./bots/midnight-crossed-books/) | Resolves crossed Midnight offer books                   | [README](./bots/midnight-crossed-books/README.md) |
-| [quoter-bot](./bots/quoter/)                             | Midnight maker: setup checks, bootstrap, ladder quoting | [README](./bots/quoter/README.md)                 |
-| [vault-v1-reallocation](./bots/vault-v1-reallocation/)   | Reallocates liquidity across Vault V1 Markets           | [README](./bots/vault-v1-reallocation/README.md)  |
-| [vault-v2-reallocation](./bots/vault-v2-reallocation/)   | Reallocates liquidity across Morpho Vault V2 Markets    | [README](./bots/vault-v2-reallocation/README.md)  |
+| Bot                                                      | Description                                                     | Docs                                              |
+| -------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------- |
+| [blue-liquidation](./bots/blue-liquidation/)             | Liquidates eligible Morpho Blue positions                       | [README](./bots/blue-liquidation/README.md)       |
+| [midnight-liquidation](./bots/midnight-liquidation/)     | Liquidates eligible Midnight positions                          | [README](./bots/midnight-liquidation/README.md)   |
+| [midnight-crossed-books](./bots/midnight-crossed-books/) | Resolves crossed Midnight offer books                           | [README](./bots/midnight-crossed-books/README.md) |
+| [quoter-bot](./bots/quoter/)                             | Midnight maker: setup checks, bootstrap, ladder quoting         | [README](./bots/quoter/README.md)                 |
+| [roller](./bots/roller/)                                 | Rolls opted-in Midnight debt into a Blue Market before maturity | [README](./bots/roller/README.md)                 |
+| [vault-v1-reallocation](./bots/vault-v1-reallocation/)   | Reallocates liquidity across Vault V1 Markets                   | [README](./bots/vault-v1-reallocation/README.md)  |
+| [vault-v2-reallocation](./bots/vault-v2-reallocation/)   | Reallocates liquidity across Morpho Vault V2 Markets            | [README](./bots/vault-v2-reallocation/README.md)  |
 
 The quoter-bot CLI is also published to npm as
 [`@morpho-org/quoter`](https://www.npmjs.com/package/@morpho-org/quoter) and to Docker Hub as
@@ -47,7 +48,7 @@ repository's `quoter-*` tags by the workflows under [`.github/workflows/`](./.gi
 ## Getting started
 
 ```sh
-nvm use               # Node 24.23.0 (see .nvmrc)
+nvm use               # Node 24.24.0 (see .nvmrc)
 curl -fsSL https://bun.com/install | bash -s "bun-v1.4.5"  # pinned by package.json#packageManager
 brew install gitleaks  # the pre-commit hook scans staged changes for secrets
 bun install --ignore-scripts && node .github/actions/setup/check-install.mjs --prepare

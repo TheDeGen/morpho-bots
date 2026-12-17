@@ -4,7 +4,7 @@ import { task } from '@repo/controller';
 import { zeroFloorSub } from '@repo/utils';
 
 import type { LiquidationPlan, PlanSkipReason } from './sizing/plan';
-import type { LensOut } from './state/lens.sol';
+import type { LensOut } from './state/lens';
 
 import { ORACLE_PRICE_SCALE, WAD } from './constants';
 import { planInputFromLens } from './runner/eligibility';

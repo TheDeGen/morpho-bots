@@ -1283,6 +1283,11 @@ export const createKernel = (config: KernelConfig) => {
       .filter((p) => p.status === 'executing' && p.phase === 'await-slot')
       .toSorted((a, b) => Number(b.recovery !== undefined) - Number(a.recovery !== undefined));
     for (const plan of waiting) {
+      const wait = waitingPhase(s, plan);
+      if (wait === 'include') {
+        plan.phase = wait;
+        continue;
+      }
       const refusal = stillAuthorized(s, plan) ?? reauthorized(s, plan);
       if (refusal) {
         failPlan(s, out, { plan, reason: refusal });
@@ -1303,7 +1308,6 @@ export const createKernel = (config: KernelConfig) => {
         failPlan(s, out, { plan, reason: unbound });
         continue;
       }
-      const wait = waitingPhase(s, plan);
       if (wait) {
         plan.phase = wait;
         continue;
@@ -1334,6 +1338,7 @@ export const createKernel = (config: KernelConfig) => {
 
   /** A step bids only after its earlier transactions executed, and never again at its nonce while latched. */
   const waitingPhase = (s: KernelState, plan: Plan): 'ready' | 'include' | undefined => {
+    if (plan.steps[plan.cursor]?.kind !== 'tx') return undefined;
     if (!predecessorsExecuted(s, plan)) return 'ready';
     return !plan.recovery && occupiesNonce(s, plan) && latched(s) ? 'include' : undefined;
   };
@@ -2370,7 +2375,7 @@ export const createKernel = (config: KernelConfig) => {
     const isTx = plan.steps[plan.cursor]?.kind === 'tx';
     const resolved = isTx ? targetRefusal(s, plan, generation) : undefined;
     if (resolved) return { verdict: 'resolved', reason: resolved } as const;
-    const wait = isTx ? waitingPhase(s, plan) : undefined;
+    const wait = waitingPhase(s, plan);
     if (wait) return { verdict: 'wait', phase: wait, reason: 'it may not bid yet' } as const;
     const refusal = stillAuthorized(s, plan) ?? reauthorized(s, plan);
     if (refusal) return { verdict: 'fail', reason: refusal } as const;

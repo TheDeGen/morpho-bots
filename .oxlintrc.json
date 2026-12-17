@@ -2,7 +2,7 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "extends": ["./node_modules/@morpho-org/lint-config/src/oxlint.jsonc"],
   "plugins": ["eslint", "typescript", "unicorn", "oxc", "import"],
-  "jsPlugins": ["./packages/oxlint-plugin/src/index.ts"],
+  "jsPlugins": ["./packages/oxlint-plugin/src/index.ts", "@morpho-org/viem-dlc/lint"],
   "categories": {
     "correctness": "error",
     "suspicious": "error"
@@ -47,7 +47,9 @@
     "repo/require-checksum-address": "error",
     "repo/test-under-test-dir": "error",
     "repo/utils-apart-from-classes": "error",
-    "repo/copy-style": "error"
+    "repo/copy-style": "error",
+    "viem-dlc/no-mutating-imports": "error",
+    "viem-dlc/no-side-effect-imports-with-lenses": "error"
   },
   "options": {
     "typeAware": true,
@@ -91,7 +93,8 @@
         "repo/no-as-address": "off",
         "repo/errors-file": "off",
         "repo/no-local-math-constant": "off",
-        "repo/require-checksum-address": "off"
+        "repo/require-checksum-address": "off",
+        "viem-dlc/no-mutating-imports": "off"
       }
     },
     {

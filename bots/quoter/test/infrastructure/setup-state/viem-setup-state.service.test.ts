@@ -133,6 +133,7 @@ const createState = (
     rejectRatifierReads?: boolean;
     missingReferenceMarket?: boolean;
     referenceLoanAsset?: Address;
+    referenceIrm?: Address;
     requestLimit?: number;
     requestTimeoutMs?: number;
     onRequest?: (url: string, timeoutMs: number | undefined) => unknown;
@@ -238,7 +239,8 @@ const createState = (
             : (overrides.referenceLoanAsset ?? loanAsset),
           maker,
           midnight,
-          ratifier,
+          overrides.referenceIrm ??
+            getChainAddress(overrides.chainId ?? base.id, 'adaptiveCurveIrm'),
           860_000_000_000_000_000n,
         ];
       }
@@ -947,6 +949,15 @@ describe('ViemSetupStateService', () => {
     expect(error).toMatchObject({ provider: 'archive-rpc', operation: 'reference-loan-asset' });
   });
 
+  test('rejects a reference market under an interest rate model the reader cannot price', async () => {
+    const { state } = createState({}, { referenceIrm: ratifier });
+
+    const error = await state.checkReference().catch((value) => value);
+
+    expect(error).toBeInstanceOf(ProviderResponseError);
+    expect(error).toMatchObject({ provider: 'archive-rpc', operation: 'reference-irm' });
+  });
+
   test('reports fresh non-takeable active offers from every offer-group page', async () => {
     const firstOffer = { market_id: marketId, maker, buy: true, tick: 20 };
     const secondOffer = { market_id: marketId, maker, buy: false, tick: 10 };
@@ -1357,7 +1368,7 @@ describe('ViemSetupStateService', () => {
           args: [callback],
         },
         {
-          address: getChainAddress(base.id, 'morpho'),
+          address: getChainAddress(base.id, 'blue'),
           abi: blueAbi,
           functionName: 'market',
           args: [blueMarketId],

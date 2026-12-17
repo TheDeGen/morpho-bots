@@ -957,7 +957,8 @@ after outer environment whitespace is trimmed.
 
 Setup verifies all of the following from the typed configuration:
 
-- Configured chain identity and configured Midnight bytecode.
+- Configured chain identity, configured Midnight bytecode, and the deterministic deployment proxy
+  (`0x4e59b44847b379578588920cA78FbF26c0B4956C`) every market lens read creates its lens through.
 - The maker emergency-gas reserve (not with AWS signing), loan-token allowance, and ratifier
   authorization.
   Startup fails when the maker has no allowance to Midnight while any buy is configured, and warns without blocking when the
@@ -991,7 +992,8 @@ Setup verifies all of the following from the typed configuration:
 - Every allowlisted market is active, uses the configured loan asset, has valid tick spacing and
   maturity, and agrees between API and chain state. A ladder `sellOnlyFrom` comes at least 300
   seconds before that maturity.
-- The exact Blue reference market is readable from the archive provider.
+- The exact Blue reference market is readable from the archive provider and uses the adaptive
+  curve IRM or none, the only rates the reference reader can project.
 - A configured `callback`: the chain's `BlueBuyCallbackFactory` registered it; its runtime is the
   pinned `BlueBuyCallback` build, with the maker as `OWNER`, the configured Midnight as `MIDNIGHT`
   and the chain's Morpho Blue as `BLUE`; its Blue Market lends the loan asset; and that market holds
@@ -1018,7 +1020,8 @@ closed on malformed chain identity, asset strings, or empty/repeated pagination 
 reference hard-fails when its latest checkpoint is more than five minutes behind wall-clock time, or
 more than one second ahead of it, and
 when either checkpoint lands on a block where the reference market does not yet exist or holds no
-supply shares. Blue's virtual shares make that state indistinguishable from a market supplying at
+supply shares, or holds borrows under an IRM other than the adaptive curve IRM or none, whose
+interest it cannot project. Blue's virtual shares make that state indistinguishable from a market supplying at
 par, so it is rejected rather than priced; widening `REFERENCE_LOOKBACK_SECONDS` widens the
 historical interval in which such a block is reachable.
 
@@ -1657,7 +1660,7 @@ every face limit holds. A units buy pays at most one loan asset per unit, since 
 one. `minimumOfferAssets` becomes the fewest units worth that much at the configured maximum rate,
 so every rung still clears the Router floor. Wallet cash is reserved for each buy group as its
 remaining units priced at its highest buy tick, rounded up, or at face for a group the API has not
-indexed; `makeLend` reserves the same bound. Capacity, reservation, and exposure-cap fields in monitoring are face
+indexed. Capacity, reservation, and exposure-cap fields in monitoring are face
 credit, like `creditAssets`.
 
 A cash-capped buy (`maxAssets`) cannot be bounded in face: a take whose asset amount rounds to zero

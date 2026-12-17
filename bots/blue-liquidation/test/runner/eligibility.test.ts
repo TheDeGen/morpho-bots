@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { MarketParams } from '../../src/market';
-import type { LensOut } from '../../src/state/lens.sol';
+import type { LensOut } from '../../src/state/lens';
 
 import { ORACLE_PRICE_SCALE, WAD } from '../../src/constants';
 import { isLiquidatable, planInputFromLens } from '../../src/runner/eligibility';

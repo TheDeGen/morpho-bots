@@ -1,20 +1,19 @@
-import type { Tree } from '@morpho-org/midnight-sdk';
 import type { Address, Hex } from 'viem';
 
 import {
   EcrecoverRatifierUtils,
   midnightAbi,
-  midnightBundlesAbi,
   Offer,
   OfferUtils,
   Payload,
+  TakeAmountsLib,
+  Tree,
 } from '@morpho-org/midnight-sdk';
 import { morphoViemExtension } from '@morpho-org/morpho-sdk';
 import { getChainAddress } from '@morpho-org/morpho-ts';
 import { BlueBuyCallbackFactoryAbi } from '@repo/contracts';
 import {
   createWalletClient,
-  decodeFunctionData,
   encodeAbiParameters,
   encodeFunctionData,
   erc20Abi,
@@ -26,6 +25,7 @@ import {
   parseAbiParameters,
   publicActions,
   toHex,
+  zeroAddress,
 } from 'viem';
 import { base } from 'viem/chains';
 
@@ -86,100 +86,180 @@ export const createBlueBuyCallback = async (anvil: AnvilHandle, owner: Address) 
   return result;
 };
 
-const sellExactUnits = <T extends { data: Hex }>(transaction: T, units: bigint): T => {
-  const { functionName, args } = decodeFunctionData({
-    abi: midnightBundlesAbi,
-    data: transaction.data,
-  });
-  if (functionName !== 'midnightBundlesV1SupplyCollateralAndSellWithAssetsTarget') {
-    throw new TypeError(`Unexpected maker-lend take bundle ${functionName}`);
+type FixtureAccount = typeof ANVIL_TAKER_ACCOUNT;
+
+const fixtureWallet = (anvil: AnvilHandle, account: FixtureAccount) =>
+  createWalletClient({ account, chain: base, transport: http(anvil.rpcUrl) })
+    .extend(publicActions)
+    .extend(morphoViemExtension({ supportSignature: true, supportDeployless: true }));
+
+type FixtureWallet = ReturnType<typeof fixtureWallet>;
+type ActiveOffer = Awaited<ReturnType<RouterApiHandle['activeOffers']>>[number];
+
+const confirmed = async (wallet: FixtureWallet, hash: Hex, what: string) => {
+  const receipt = await wallet.waitForTransactionReceipt({ hash });
+  if (receipt.status !== 'success') throw new TypeError(`${what} reverted`);
+  return receipt;
+};
+
+const sendRequirements = async (
+  wallet: FixtureWallet,
+  requirements: readonly unknown[],
+  what: string,
+) => {
+  for (const requirement of requirements) {
+    if (typeof requirement === 'object' && requirement !== null && 'sign' in requirement)
+      throw new TypeError(`Unexpected signing requirement for ${what}`);
+    const { to, data, value } = requirement as { to: Address; data: Hex; value?: bigint };
+    await confirmed(
+      wallet,
+      await wallet.sendTransaction({ to, data, value }),
+      `${what} requirement`,
+    );
   }
-  const [, , ...rest] = args;
+};
+
+const approveMidnight = async (wallet: FixtureWallet, token: Address, what: string) =>
+  confirmed(
+    wallet,
+    await wallet.writeContract({
+      address: token,
+      abi: erc20Abi,
+      functionName: 'approve',
+      args: [MARKET.midnight, maxUint256],
+    }),
+    `${what} approval`,
+  );
+
+const authorizeRatifier = async (wallet: FixtureWallet, what: string) =>
+  confirmed(
+    wallet,
+    await wallet.writeContract({
+      address: MARKET.midnight,
+      abi: midnightAbi,
+      functionName: 'setIsAuthorized',
+      args: [ECRECOVER_RATIFIER, true, wallet.account.address],
+    }),
+    `${what} authorization`,
+  );
+
+/** Signs and publishes a fixture maker's own tree; the bot under test never signs this way. */
+const publishFixtureTree = async (wallet: FixtureWallet, tree: Tree, what: string) => {
+  const typedData: Parameters<FixtureAccount['signTypedData']>[0] =
+    EcrecoverRatifierUtils.typedData({
+      tree,
+      chainId: base.id,
+    });
+  const signature = await wallet.account.signTypedData(typedData);
+  const items = await EcrecoverRatifierUtils.ratify({
+    tree,
+    account: wallet.account.address,
+    signature,
+  });
+  return confirmed(
+    wallet,
+    await wallet.sendTransaction({
+      to: getChainAddress(base.id, 'midnightMempool'),
+      data: await Payload.encode(items),
+    }),
+    `${what} publication`,
+  );
+};
+
+const supplyTakerCollateral = async (anvil: AnvilHandle, wallet: FixtureWallet, what: string) => {
+  const account = wallet.account.address;
+  await setTokenBalance(anvil, { token: CBBTC, account, amount: TAKER_COLLATERAL });
+  const midnight = wallet.morpho.midnight(base.id);
+  const supply = midnight.supplyCollateral({
+    accountAddress: account,
+    marketData: await midnight.getMarketData(MARKET_ID),
+    collateralAssets: TAKER_COLLATERAL,
+  });
+  await sendRequirements(wallet, await supply.getRequirements(), `${what} collateral supply`);
+  await confirmed(
+    wallet,
+    await wallet.sendTransaction(supply.buildTx()),
+    `${what} collateral supply`,
+  );
+};
+
+const settlementFee = async (wallet: FixtureWallet) => {
+  const [marketData, block] = await Promise.all([
+    wallet.morpho.midnight(base.id).getMarketData(MARKET_ID),
+    wallet.getBlock({ blockTag: 'latest' }),
+  ]);
+  return marketData.getSettlementFee(marketData.timeToMaturity(block.timestamp));
+};
+
+/** The fixture account's own take of `units` from one Router item, sent straight to Midnight. */
+const takeCalldata = (wallet: FixtureWallet, item: ActiveOffer, units: bigint) => {
+  const offer = OfferUtils.toStruct({ offer: item.offer });
+  const taker = wallet.account.address;
   return {
-    ...transaction,
+    to: MARKET.midnight,
     data: encodeFunctionData({
-      abi: midnightBundlesAbi,
-      functionName: 'midnightBundlesV1SupplyCollateralAndSellWithUnitsTarget',
-      args: [units, 0n, ...rest],
+      abi: midnightAbi,
+      functionName: 'take',
+      args: [
+        offer,
+        item.ratifierData,
+        units,
+        taker,
+        offer.buy ? taker : zeroAddress,
+        zeroAddress,
+        '0x',
+      ],
     }),
   };
 };
 
+/** Supplies cbBTC collateral and sells `target` into a maker-lend offer, as a borrower would. */
+const borrowFromOffer = async (
+  anvil: AnvilHandle,
+  wallet: FixtureWallet,
+  { item, target }: { item: ActiveOffer; target: bigint | { units: bigint } },
+) => {
+  await supplyTakerCollateral(anvil, wallet, 'Taker');
+  const units =
+    typeof target === 'bigint'
+      ? TakeAmountsLib.sellerAssetsToUnits({
+          offer: OfferUtils.toStruct({ offer: item.offer }),
+          targetSellerAssets: target,
+          settlementFee: await settlementFee(wallet),
+        })
+      : target.units;
+  return confirmed(
+    wallet,
+    await wallet.sendTransaction(takeCalldata(wallet, item, units)),
+    'Maker-lend take',
+  );
+};
+
 /**
- * Executes a real partial or full maker-lend fill through Morpho SDK and forked Midnight contracts.
+ * Executes a real partial or full maker-lend fill on the forked Midnight contract.
  * @param anvil - Running Base fork.
  * @param router - Stateful HTTP Router boundary indexing published payloads.
  * @param target - Positive USDC assets borrowed from the maker offer, or the exact credit units to
  * sell into it, which is how a take consumes all of a units cap.
  * @returns Successful fork transaction receipt.
- * @throws When the Router has no buy offer or any SDK requirement/simulation/transaction fails.
+ * @throws When the Router has no buy offer or any requirement, simulation, or transaction fails.
  * @remarks Funds only the disposable fork taker through a pinned token storage-layout fixture.
  */
-/** Signs a fixture maker's own root-signature requirements; the bot under test never signs this way. */
-const signFixtureRequirements = (wallet: unknown, requirements: readonly unknown[]) =>
-  Promise.all(
-    requirements.map((requirement) =>
-      (requirement as { sign: (wallet: unknown, account: Address) => Promise<unknown> }).sign(
-        wallet,
-        ANVIL_TAKER_ACCOUNT.address,
-      ),
-    ),
-  );
-
 export const takeMakerLend = async (
   anvil: AnvilHandle,
   router: RouterApiHandle,
   target: bigint | { units: bigint },
 ) => {
-  const amount = typeof target === 'bigint' ? target : target.units;
   const active = await router.activeOffers();
   const item = active.find((candidate) => OfferUtils.toStruct({ offer: candidate.offer }).buy);
   if (!item) throw new TypeError('Expected an active maker-lend offer');
-
-  await anvil.client.setStorageAt({
-    address: CBBTC,
-    index: tokenBalanceStorageKey(ANVIL_TAKER_ACCOUNT.address),
-    value: pad(toHex(TAKER_COLLATERAL), { size: 32 }),
-  });
-  const wallet = createWalletClient({
-    account: ANVIL_TAKER_ACCOUNT,
-    chain: base,
-    transport: http(anvil.rpcUrl),
-  })
-    .extend(publicActions)
-    .extend(morphoViemExtension({ supportSignature: true, supportDeployless: true }));
-  const midnight = wallet.morpho.midnight(base.id);
-  const marketData = await midnight.getMarketData(MARKET_ID);
-  const offer = OfferUtils.toStruct({ offer: item.offer });
-  const output = midnight.supplyCollateralTakeBorrow({
-    accountAddress: ANVIL_TAKER_ACCOUNT.address,
-    marketData,
-    collateralAssets: TAKER_COLLATERAL,
-    loanAssets: amount,
-    maxUnits: amount * 2n,
-    takeableOffers: [{ units: amount * 2n, offer, ratifierData: item.ratifierData }],
-    deadline: maxUint256,
-  });
-  for (const requirement of await output.getRequirements()) {
-    if ('sign' in requirement) throw new TypeError('Unexpected signing requirement for taker fill');
-    const hash = await wallet.sendTransaction({
-      to: requirement.to,
-      data: requirement.data,
-      value: requirement.value,
-    });
-    const receipt = await wallet.waitForTransactionReceipt({ hash });
-    if (receipt.status !== 'success') throw new TypeError('Taker requirement reverted');
-  }
-  const hash = await wallet.sendTransaction(
-    typeof target === 'bigint' ? output.buildTx() : sellExactUnits(output.buildTx(), target.units),
-  );
-  const receipt = await wallet.waitForTransactionReceipt({ hash });
-  if (receipt.status !== 'success') throw new TypeError('Maker-lend take reverted');
+  const wallet = fixtureWallet(anvil, ANVIL_TAKER_ACCOUNT);
+  const receipt = await borrowFromOffer(anvil, wallet, { item, target });
   const block = await wallet.getBlock({ blockTag: 'latest' });
   const makerPosition = (
-    await midnight.getPositionData({
+    await wallet.morpho.midnight(base.id).getPositionData({
       marketId: MARKET_ID,
-      accountAddress: offer.maker,
+      accountAddress: OfferUtils.toStruct({ offer: item.offer }).maker,
       parameters: { blockNumber: block.number },
     })
   ).accrueInterest(block.timestamp);
@@ -188,40 +268,24 @@ export const takeMakerLend = async (
 
 /** Repays the fork taker's real Midnight debt so maker credit becomes fully withdrawable. */
 export const repayTakerDebt = async (anvil: AnvilHandle) => {
-  await anvil.client.setStorageAt({
-    address: USDC,
-    index: tokenBalanceStorageKey(ANVIL_TAKER_ACCOUNT.address),
-    value: pad(toHex(2_000_000_000n), { size: 32 }),
+  await setTokenBalance(anvil, {
+    token: USDC,
+    account: ANVIL_TAKER_ACCOUNT.address,
+    amount: 2_000_000_000n,
   });
-  const wallet = createWalletClient({
-    account: ANVIL_TAKER_ACCOUNT,
-    chain: base,
-    transport: http(anvil.rpcUrl),
-  })
-    .extend(publicActions)
-    .extend(morphoViemExtension({ supportSignature: true, supportDeployless: true }));
-  const midnight = wallet.morpho.midnight(base.id);
-  const marketData = await midnight.getMarketData(MARKET_ID);
-  const output = midnight.repayWithdrawCollateral({
-    accountAddress: ANVIL_TAKER_ACCOUNT.address,
-    marketData,
-    repayAssets: 500_000_000n,
-    withdrawCollateralAssets: 0n,
-    deadline: maxUint256,
-  });
-  for (const requirement of await output.getRequirements()) {
-    if ('sign' in requirement) throw new TypeError('Unexpected signing requirement for repayment');
-    const hash = await wallet.sendTransaction({
-      to: requirement.to,
-      data: requirement.data,
-      value: requirement.value,
-    });
-    await wallet.waitForTransactionReceipt({ hash });
-  }
-  const hash = await wallet.sendTransaction(output.buildTx());
-  const receipt = await wallet.waitForTransactionReceipt({ hash });
-  if (receipt.status !== 'success') throw new TypeError('Taker repayment reverted');
-  return receipt;
+  const wallet = fixtureWallet(anvil, ANVIL_TAKER_ACCOUNT);
+  await approveMidnight(wallet, USDC, 'Taker repayment');
+  const marketData = await wallet.morpho.midnight(base.id).getMarketData(MARKET_ID);
+  return confirmed(
+    wallet,
+    await wallet.writeContract({
+      address: MARKET.midnight,
+      abi: midnightAbi,
+      functionName: 'repay',
+      args: [marketData.params, 500_000_000n, ANVIL_TAKER_ACCOUNT.address, zeroAddress, '0x'],
+    }),
+    'Taker repayment',
+  );
 };
 
 /**
@@ -256,227 +320,80 @@ export const redeemMakerCredit = async (
 };
 
 const seedExternalMakerCredit = async (anvil: AnvilHandle, router: RouterApiHandle) => {
-  const wallet = createWalletClient({
-    account: ANVIL_TAKER_ACCOUNT,
-    chain: base,
-    transport: http(anvil.rpcUrl),
-  })
-    .extend(publicActions)
-    .extend(morphoViemExtension({ supportSignature: true, supportDeployless: true }));
-  const midnight = wallet.morpho.midnight(base.id);
-  const marketData = await midnight.getMarketData(MARKET_ID);
-  await anvil.client.setStorageAt({
-    address: USDC,
-    index: tokenBalanceStorageKey(ANVIL_TAKER_ACCOUNT.address),
-    value: pad(toHex(2_000_000n), { size: 32 }),
+  const wallet = fixtureWallet(anvil, ANVIL_TAKER_ACCOUNT);
+  const marketData = await wallet.morpho.midnight(base.id).getMarketData(MARKET_ID);
+  await setTokenBalance(anvil, {
+    token: USDC,
+    account: ANVIL_TAKER_ACCOUNT.address,
+    amount: 2_000_000n,
   });
-  const approvalHash = await wallet.writeContract({
-    address: USDC,
-    abi: erc20Abi,
-    functionName: 'approve',
-    args: [MARKET.midnight, maxUint256],
-  });
-  if ((await wallet.waitForTransactionReceipt({ hash: approvalHash })).status !== 'success') {
-    throw new TypeError('External maker seed approval reverted');
-  }
-  const lendOffer = Offer.create({
-    market: marketData.params,
-    buy: true,
-    maker: ANVIL_TAKER_ACCOUNT.address,
-    tick: 6_744n,
-    expiry: marketData.params.maturity,
-    ratifier: ECRECOVER_RATIFIER,
-    maxAssets: 1_000_000n,
-    continuousFeeCap: BigInt(marketData.continuousFee),
-  });
-  const publication = await midnight.makeLend({
-    accountAddress: ANVIL_TAKER_ACCOUNT.address,
-    offers: [lendOffer],
-    validation: { apiUrl: `${router.baseUrl}/v0/midnight` },
-    loanToken: USDC,
-    loanAssets: 1_000_000n,
-    reservedLoanAssets: 0n,
-  });
-  const publicationSignatures = await signFixtureRequirements(
-    wallet,
-    await publication.getRequirements(),
-  );
-  const publicationHash = await wallet.sendTransaction(
-    publication.buildTx(publicationSignatures as Parameters<typeof publication.buildTx>[0]),
-  );
-  if ((await wallet.waitForTransactionReceipt({ hash: publicationHash })).status !== 'success') {
-    throw new TypeError('External maker seed publication reverted');
-  }
+  await approveMidnight(wallet, USDC, 'External maker seed');
+  const tree = Tree.create([
+    Offer.create({
+      market: marketData.params,
+      buy: true,
+      maker: ANVIL_TAKER_ACCOUNT.address,
+      tick: 6_744n,
+      expiry: marketData.params.maturity,
+      ratifier: ECRECOVER_RATIFIER,
+      maxAssets: 1_000_000n,
+      continuousFeeCap: BigInt(marketData.continuousFee),
+    }),
+  ]);
+  await tree.mempoolValidate({ chainId: base.id, apiUrl: `${router.baseUrl}/v0/midnight` });
+  await publishFixtureTree(wallet, tree, 'External maker seed');
 
   const item = (await router.activeOffers()).find((candidate) => {
     const offer = OfferUtils.toStruct({ offer: candidate.offer });
     return offer.buy && isAddressEqual(offer.maker, ANVIL_TAKER_ACCOUNT.address);
   });
   if (!item) throw new TypeError('Expected external maker seed offer');
-  await anvil.client.setStorageAt({
-    address: CBBTC,
-    index: tokenBalanceStorageKey(ANVIL_BORROWER_ACCOUNT.address),
-    value: pad(toHex(TAKER_COLLATERAL), { size: 32 }),
+  await borrowFromOffer(anvil, fixtureWallet(anvil, ANVIL_BORROWER_ACCOUNT), {
+    item,
+    target: 1_000_000n,
   });
-  const borrower = createWalletClient({
-    account: ANVIL_BORROWER_ACCOUNT,
-    chain: base,
-    transport: http(anvil.rpcUrl),
-  })
-    .extend(publicActions)
-    .extend(morphoViemExtension({ supportSignature: true, supportDeployless: true }));
-  const seedOffer = OfferUtils.toStruct({ offer: item.offer });
-  const take = borrower.morpho.midnight(base.id).supplyCollateralTakeBorrow({
-    accountAddress: ANVIL_BORROWER_ACCOUNT.address,
-    marketData,
-    collateralAssets: TAKER_COLLATERAL,
-    loanAssets: 1_000_000n,
-    maxUnits: 2_000_000n,
-    takeableOffers: [{ units: 2_000_000n, offer: seedOffer, ratifierData: item.ratifierData }],
-    deadline: maxUint256,
-  });
-  for (const requirement of await take.getRequirements()) {
-    if ('sign' in requirement) throw new TypeError('Unexpected signing requirement for seed fill');
-    const hash = await borrower.sendTransaction({
-      to: requirement.to,
-      data: requirement.data,
-      value: requirement.value,
-    });
-    if ((await borrower.waitForTransactionReceipt({ hash })).status !== 'success') {
-      throw new TypeError('External maker seed requirement reverted');
-    }
-  }
-  const takeHash = await borrower.sendTransaction(take.buildTx());
-  if ((await borrower.waitForTransactionReceipt({ hash: takeHash })).status !== 'success') {
-    throw new TypeError('External maker seed fill reverted');
-  }
 };
 
-/** Publishes one real external maker-sell offer at an exact tick through SDK and mempool. */
+/** Publishes one real external maker-sell offer at an exact tick through the mempool. */
 export const publishMakerSell = async (
   anvil: AnvilHandle,
   router: RouterApiHandle,
   tick: bigint,
 ) => {
-  const wallet = createWalletClient({
-    account: ANVIL_TAKER_ACCOUNT,
-    chain: base,
-    transport: http(anvil.rpcUrl),
-  })
-    .extend(publicActions)
-    .extend(morphoViemExtension({ supportSignature: true, supportDeployless: true }));
-  const midnight = wallet.morpho.midnight(base.id);
-  const authorizationHash = await wallet.writeContract({
-    address: MARKET.midnight,
-    abi: midnightAbi,
-    functionName: 'setIsAuthorized',
-    args: [ECRECOVER_RATIFIER, true, ANVIL_TAKER_ACCOUNT.address],
-  });
-  const authorizationReceipt = await wallet.waitForTransactionReceipt({ hash: authorizationHash });
-  if (authorizationReceipt.status !== 'success') {
-    throw new TypeError('External maker authorization reverted');
-  }
+  const wallet = fixtureWallet(anvil, ANVIL_TAKER_ACCOUNT);
+  await authorizeRatifier(wallet, 'External maker');
   await seedExternalMakerCredit(anvil, router);
-  const marketData = await midnight.getMarketData(MARKET_ID);
-  const offer = Offer.create({
-    market: marketData.params,
-    buy: false,
-    maker: ANVIL_TAKER_ACCOUNT.address,
-    tick,
-    expiry: marketData.params.maturity,
-    ratifier: ECRECOVER_RATIFIER,
-    reduceOnly: true,
-    maxUnits: 1_000_000n,
-    continuousFeeCap: BigInt(marketData.continuousFee),
-  });
-  const output = await midnight.makeBorrow({
-    accountAddress: ANVIL_TAKER_ACCOUNT.address,
-    offers: [offer],
-    validation: { apiUrl: `${router.baseUrl}/v0/midnight` },
-  });
-  const signatures = await signFixtureRequirements(wallet, await output.getRequirements());
-  const hash = await wallet.sendTransaction(
-    output.buildTx(signatures as Parameters<typeof output.buildTx>[0]),
-  );
-  const receipt = await wallet.waitForTransactionReceipt({ hash });
-  if (receipt.status !== 'success') throw new TypeError('External sell publication reverted');
-  return receipt;
+  const marketData = await wallet.morpho.midnight(base.id).getMarketData(MARKET_ID);
+  const tree = Tree.create([
+    Offer.create({
+      market: marketData.params,
+      buy: false,
+      maker: ANVIL_TAKER_ACCOUNT.address,
+      tick,
+      expiry: marketData.params.maturity,
+      ratifier: ECRECOVER_RATIFIER,
+      reduceOnly: true,
+      maxUnits: 1_000_000n,
+      continuousFeeCap: BigInt(marketData.continuousFee),
+    }),
+  ]);
+  await tree.mempoolValidate({ chainId: base.id, apiUrl: `${router.baseUrl}/v0/midnight` });
+  return publishFixtureTree(wallet, tree, 'External sell');
 };
 
 /** Clears the maker's USDC wallet balance through the pinned real-token storage fixture. */
 export const clearMakerCash = (anvil: AnvilHandle) =>
-  anvil.client.setStorageAt({
-    address: USDC,
-    index: tokenBalanceStorageKey(ANVIL_DEFAULT_ACCOUNT.address),
-    value: pad(toHex(0n), { size: 32 }),
-  });
-
-const fixtureWallet = (anvil: AnvilHandle, account: typeof ANVIL_TAKER_ACCOUNT) =>
-  createWalletClient({ account, chain: base, transport: http(anvil.rpcUrl) })
-    .extend(publicActions)
-    .extend(morphoViemExtension({ supportSignature: true, supportDeployless: true }));
-
-const sendRequirements = async (
-  wallet: ReturnType<typeof fixtureWallet>,
-  requirements: readonly unknown[],
-  what: string,
-) => {
-  for (const requirement of requirements) {
-    if (typeof requirement === 'object' && requirement !== null && 'sign' in requirement)
-      throw new TypeError(`Unexpected signing requirement for ${what}`);
-    const { to, data, value } = requirement as { to: Address; data: Hex; value?: bigint };
-    const hash = await wallet.sendTransaction({ to, data, value });
-    if ((await wallet.waitForTransactionReceipt({ hash })).status !== 'success') {
-      throw new TypeError(`${what} requirement reverted`);
-    }
-  }
-};
+  setTokenBalance(anvil, { token: USDC, account: ANVIL_DEFAULT_ACCOUNT.address, amount: 0n });
 
 /**
  * Publishes a tree the fixture maker signs, after supplying cbBTC collateral so its non-reduce-only
  * sells borrow when taken.
  */
 export const publishCollateralizedTree = async (anvil: AnvilHandle, tree: Tree) => {
-  const maker = ANVIL_TAKER_ACCOUNT;
-  const wallet = fixtureWallet(anvil, maker);
-  const midnight = wallet.morpho.midnight(base.id);
-  const authorizationHash = await wallet.writeContract({
-    address: MARKET.midnight,
-    abi: midnightAbi,
-    functionName: 'setIsAuthorized',
-    args: [ECRECOVER_RATIFIER, true, maker.address],
-  });
-  if ((await wallet.waitForTransactionReceipt({ hash: authorizationHash })).status !== 'success') {
-    throw new TypeError('Fixture maker authorization reverted');
-  }
-  await anvil.client.setStorageAt({
-    address: CBBTC,
-    index: tokenBalanceStorageKey(maker.address),
-    value: pad(toHex(TAKER_COLLATERAL), { size: 32 }),
-  });
-  const supply = midnight.supplyCollateral({
-    accountAddress: maker.address,
-    marketData: await midnight.getMarketData(MARKET_ID),
-    collateralAssets: TAKER_COLLATERAL,
-  });
-  await sendRequirements(wallet, await supply.getRequirements(), 'collateral supply');
-  const supplyHash = await wallet.sendTransaction(supply.buildTx());
-  if ((await wallet.waitForTransactionReceipt({ hash: supplyHash })).status !== 'success') {
-    throw new TypeError('Fixture maker collateral supply reverted');
-  }
-  const typedData: Parameters<typeof maker.signTypedData>[0] = EcrecoverRatifierUtils.typedData({
-    tree,
-    chainId: base.id,
-  });
-  const signature = await maker.signTypedData(typedData);
-  const items = await EcrecoverRatifierUtils.ratify({ tree, account: maker.address, signature });
-  const hash = await wallet.sendTransaction({
-    to: getChainAddress(base.id, 'midnightMempool'),
-    data: await Payload.encode(items),
-  });
-  const receipt = await wallet.waitForTransactionReceipt({ hash });
-  if (receipt.status !== 'success') throw new TypeError('Fixture tree publication reverted');
-  return receipt;
+  const wallet = fixtureWallet(anvil, ANVIL_TAKER_ACCOUNT);
+  await authorizeRatifier(wallet, 'Fixture maker');
+  await supplyTakerCollateral(anvil, wallet, 'Fixture maker');
+  return publishFixtureTree(wallet, tree, 'Fixture tree');
 };
 
 /**
@@ -492,23 +409,22 @@ export const prepareMakerBorrowTake = async (
   const active = await router.activeOffers();
   const item = active.find((candidate) => !OfferUtils.toStruct({ offer: candidate.offer }).buy);
   if (!item) throw new TypeError('Expected an active maker-borrow offer');
-  await anvil.client.setStorageAt({
-    address: USDC,
-    index: tokenBalanceStorageKey(ANVIL_BORROWER_ACCOUNT.address),
-    value: pad(toHex(assets), { size: 32 }),
+  await setTokenBalance(anvil, {
+    token: USDC,
+    account: ANVIL_BORROWER_ACCOUNT.address,
+    amount: assets,
   });
   const wallet = fixtureWallet(anvil, ANVIL_BORROWER_ACCOUNT);
-  const midnight = wallet.morpho.midnight(base.id);
+  await approveMidnight(wallet, USDC, 'Maker-borrow take');
   const offer = OfferUtils.toStruct({ offer: item.offer });
-  const output = midnight.takeLend({
-    accountAddress: ANVIL_BORROWER_ACCOUNT.address,
-    marketData: await midnight.getMarketData(MARKET_ID),
-    assets,
-    minUnits: 0n,
-    takeableOffers: [{ units: offer.maxUnits, offer, ratifierData: item.ratifierData }],
-    deadline: maxUint256,
-  });
-  await sendRequirements(wallet, await output.getRequirements(), 'maker-borrow take');
-  const transaction = output.buildTx();
+  const transaction = takeCalldata(
+    wallet,
+    item,
+    TakeAmountsLib.buyerAssetsToUnits({
+      offer,
+      targetBuyerAssets: assets,
+      settlementFee: await settlementFee(wallet),
+    }),
+  );
   return { offer, send: () => wallet.sendTransaction(transaction) };
 };

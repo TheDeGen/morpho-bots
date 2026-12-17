@@ -194,7 +194,7 @@ const fundingRules = (config: ConfigService, signer: Address): PolicyRule[] => {
       maxDataBytes: TOKEN_CALL_DATA_BYTES,
     },
     {
-      target: getChainAddress(config.chainId, 'morpho'),
+      target: getChainAddress(config.chainId, 'blue'),
       selector: toFunctionSelector(getAbiItem({ abi: blueAbi, name: 'supply' })),
       maxGasLimit: MAX_SUPPLY_GAS,
       maxDataBytes: SUPPLY_DATA_BYTES,
@@ -351,7 +351,7 @@ export const quoterKernelConfig = (config: ConfigService, signer: Address): Kern
         getChainAddress(config.chainId, 'midnight'),
         getChainAddress(config.chainId, 'setterRatifier'),
         ...(funding?.targets.mode === 'supply'
-          ? [getChainAddress(config.chainId, 'morpho'), funding.targets.market.loanToken]
+          ? [getChainAddress(config.chainId, 'blue'), funding.targets.market.loanToken]
           : funding
             ? [funding.targets.loanToken]
             : []),
@@ -711,6 +711,7 @@ export const quoterKernelSpec = (parameters: {
     signer,
     typedSigner: account,
     maxFeePerGasWei: writePolicy.maxFeePerGasWei,
+    maxPriorityFeePerGasWei: writePolicy.maxPriorityFeePerGasWei,
     maxGasLimit: (request) => policyGasLimit(policy, request),
     materialize: () => Promise.reject(new QuoterTransactionError('configuration')),
   });

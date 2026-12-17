@@ -27,6 +27,7 @@ import type { RouterApiHandle } from './router-api';
 import { createApplication } from '../../src/bootstrap';
 import { ConfigService } from '../../src/config/config.service';
 import { StartupCleanupFailedError, QuoterStartError } from '../../src/errors';
+import { createWorldReads } from '../../src/infrastructure/engine/world-reads';
 import { createOfferInvalidation } from '../../src/infrastructure/invalidation/offer-invalidation';
 import { buildLadderTree } from '../../src/infrastructure/ladder/ladder-offer.utils';
 import { createReadClients } from '../../src/infrastructure/provider/read-clients';
@@ -233,11 +234,22 @@ const startWriter = async (
   const cycles: Partial<Record<Strategy, Completed[]>> = {};
   const reported = (strategy: Strategy) => reportedResults(cycles[strategy] ?? []);
   const signer = loaded ?? (await loadQuoterSigner(identity));
+  const clients = createReadClients(config);
+  const world = createWorldReads(config, clients.chain);
+  let zeroCashAt: bigint | undefined;
   const engine = await whileMining(
     handle,
     startQuoterEngine({
       config,
-      clients: createReadClients(config),
+      clients,
+      world: {
+        ...world,
+        readCash: async (block) => {
+          const cash = await world.readCash(block);
+          if (cash.cashBalance === 0n) zeroCashAt = block.number;
+          return cash;
+        },
+      },
       journal: discardingJournal,
       strategies,
       signer,
@@ -260,21 +272,25 @@ const startWriter = async (
   return {
     engine,
     steady,
-    /**
-     * Reads the world again after a change the bot did not make, and waits for it to settle. A
-     * poll reports only a world read that differs from the last, so the read is taken at a new head.
-     */
-    recheck: async (strategy: Strategy) => {
+    /** Reads the world again and waits for it to settle. An older read can still report first. */
+    recheck: async (strategy: Strategy, drainCash?: (handle: AnvilHandle) => Promise<void>) => {
       delete cycles[strategy];
+      if (drainCash) await drainCash(handle);
       await handle.client.mine({ blocks: 1 });
       await followHead(handle);
-      const head = Number(await handle.client.getBlockNumber({ cacheTime: 0 }));
+      const head = await handle.client.getBlockNumber({ cacheTime: 0 });
       await until(
-        () => (engine.kernelState()?.head?.number ?? 0) >= head,
+        () => (engine.kernelState()?.head?.number ?? 0) >= Number(head),
         'the kernel to see a new head',
       );
       engine.refresh();
-      await until(() => cycles[strategy] !== undefined, `a fresh ${strategy} reading`);
+      await until(
+        () =>
+          cycles[strategy] !== undefined &&
+          (!drainCash ||
+            (zeroCashAt !== undefined && zeroCashAt >= head && engine.held().length === 0)),
+        drainCash ? 'zero maker cash at the new head and no held offers' : `a ${strategy} reading`,
+      );
       return steady(strategy);
     },
     /** Withdraws everything and stops, as a graceful shutdown does. */
@@ -539,8 +555,9 @@ describe('quoter-bot workflow on a pinned Base fork', () => {
     ]);
     expect(await api.activeOffers()).toHaveLength(3);
 
-    await clearMakerCash(anvil);
-    expect(await recentered.recheck('ladder')).toMatchObject([{ action: 'replace' }]);
+    expect(await recentered.recheck('ladder', clearMakerCash)).toMatchObject([
+      { action: 'replace' },
+    ]);
     expect(await api.activeOffers()).toHaveLength(0);
 
     await anvil.client.revert({ id: strategySnapshot });
@@ -882,10 +899,8 @@ describe('quoter-bot workflow on a pinned Base fork', () => {
         (error: unknown) => error,
       );
       expect(failure).toBeInstanceOf(Error);
-      // takeLend's bundle swallows each take's OfferExpired and reverts OutOfOffers when unfilled:
-      // https://github.com/morpho-org/bundles/blob/main/src/midnight/MidnightBundlesV1.sol
       expect((failure as Error).message.toLowerCase()).toContain(
-        toFunctionSelector('OutOfOffers()').slice(2),
+        toFunctionSelector('OfferExpired()').slice(2),
       );
     } finally {
       await anvil.client.revert({ id: snapshot });

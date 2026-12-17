@@ -561,10 +561,7 @@ describe('the Midnight offers validator, against SDK-built quoter actions', () =
             Group.create([
               offer(ECRECOVER, false, {
                 tick: 100n,
-                extra: {
-                  reduceOnly: false,
-                  receiverIfMakerIsSeller: zeroAddress,
-                },
+                extra: { reduceOnly: false },
               }),
             ]),
           ];

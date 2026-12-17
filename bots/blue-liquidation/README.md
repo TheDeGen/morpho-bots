@@ -20,7 +20,9 @@ world at each tip and quotes each liquidatable position, and `prepare.ts` encode
 liquidation. Around them:
 
 - `discovery/` — candidate borrowers from the Morpho API.
-- `state/` — the deployless lens that reads each position's accrued state and market params.
+- `state/` — the lens that reads each position's accrued state, written inline with
+  `@morpho-org/viem-dlc/solidity`, and the read that calls it. `bun run generate:lenses` compiles it
+  into the gitignored registry in `generated/`.
 - `runner/` and `sizing/` — pure eligibility and seize-exact sizing; `liquidation.ts` applies them
   to one position reading.
 - `execution/` — the Executor calldata and the swap step; `quotes.ts` composes venue quoting.
@@ -28,7 +30,7 @@ liquidation. Around them:
 
 ## Prerequisites
 
-- **Bun** `1.4.5` (package manager) and **Node** `24.23.0` (`.nvmrc`).
+- **Bun** `1.4.5` (package manager) and **Node** `24.24.0` (`.nvmrc`).
 - A chain RPC that both reads and _relays_ transactions — **not** `rpc.morpho.dev/realtime`, which
   acknowledges sends but never broadcasts them.
 - A **funded EOA** (native gas) — the liquidator and the recipient of the end-of-exec token sweeps.
@@ -122,8 +124,8 @@ export BUILD_REVISION=$(git rev-parse HEAD) BUILD_IMAGE_TAG=local
 bun run --cwd bots/blue-liquidation start
 ```
 
-`prestart` builds this bot and its workspace dependencies (soltag-compiles `@repo/contracts` and
-materializes the ABI, then esbuild-bundles `dist/`), so `start` runs a plain `node` against a
+`prestart` builds this bot and its workspace dependencies (builds `@repo/contracts`, compiles the
+lens registry, then esbuild-bundles `dist/`), so `start` runs a plain `node` against a
 freshly built bundle. Discovery hits the Morpho partner API, which needs a `MORPHO_API_KEY` — no
 indexer or database to run.
 
@@ -271,8 +273,9 @@ positions leave discovery even if still liquidatable.
 
 ### State lens
 
-A `soltag`-authored lens (`state/lens.sol.ts`) reads everything the decision depends on for the whole
-batch inside one deployless `eth_call` against a single `block.timestamp`. Per element it:
+The lens `readBlueLiquidationPositions` ([src/state/lens.ts](./src/state/lens.ts)) reads everything
+the decision depends on for the whole batch against one block, pinned by hash, in as few deployless
+`eth_call`s as viem-dlc pages it into. Per element it:
 
 1. re-derives `id = keccak256(abi.encode(params))` and reads `market(id)` / `position(id, borrower)` —
    a forged param set derives an id with no market and is rejected (`valid = false`);
@@ -281,7 +284,11 @@ batch inside one deployless `eth_call` against a single `block.timestamp`. Per e
 3. reads `oracle.price()`, then computes `healthy = maxBorrow >= borrowed` with the contract's exact
    rounding (`toAssetsUp` for debt, `mulDivDown`/`wMulDown` for `maxBorrow`, virtual shares/assets).
 
-A per-element try/catch isolates a bad market/oracle to a zeroed `valid = false` row.
+The lens calls itself back to run those steps in a child frame it can catch, so an input it cannot
+price (a reverting or codeless oracle or IRM, arithmetic that overflows, a forged param set) comes back
+as a zeroed `valid = false` row instead of failing the read. A child that ran out of gas re-reverts
+instead: the element is skipped, and the read throws `mapLensResults: the lens skipped …` rather than
+dropping the position silently.
 
 ### Eligibility and sizing
 
@@ -407,6 +414,9 @@ of `liquidations.phase` and `kernel.health`. They are a versioned protocol betwe
   inference and the zero-venue gate), eligibility, quoting, venues, the exec encoder against the
   shared validator, the world read and the preparation, and acceptance scenarios that run the whole
   graph and its kernel against a fake chain, including a burst measured in settlements per block.
+  `test/state/lens.anvil.test.ts` runs the lens through viem-dlc's envelope on a local anvil: an
+  input it cannot price is a `valid: false` row beside a priced one, and an oracle that runs out of
+  gas fails the read.
 - **Live read-path probe** — `bun run --cwd bots/blue-liquidation probe:lens` (needs
   `RPC_URL`, no anvil) runs the deployless lens against a sample of real Base borrowers, prints a
   valid/hasDebt/healthy/liquidatable breakdown + a decoded sample. Run it any time to confirm the read

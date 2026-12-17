@@ -24,6 +24,8 @@ const LEVEL_BY_REASON: Record<PlanSkipReason, 'debug' | 'info' | 'warn'> = {
   cap_not_positive: 'info',
   nothing_to_seize: 'info',
   seize_rounds_to_zero: 'info',
+  no_surplus: 'info',
+  below_swap_floor: 'info',
   writeoff_below_max_debt: 'info',
   insufficient_headroom: 'debug',
 };
@@ -45,11 +47,12 @@ type WorldState = Readonly<{
  * it reports.
  */
 export const classifyWorld = ({
+  positions,
   sizing,
   liquidatable,
   view,
   backoff,
-}: Omit<WorldState, 'positions' | 'complete'>) => {
+}: Omit<WorldState, 'complete'>) => {
   const counts = {
     liquidatable: 0,
     inflightSkipped: 0,
@@ -58,6 +61,7 @@ export const classifyWorld = ({
     backoffSkipped: 0,
   };
   const idle: { key: string; sizing: Sizing }[] = [];
+  const dustSkipsByMarket: Record<string, number> = {};
   for (const [key, fact] of Object.entries(sizing?.keys ?? {})) {
     if (fact.status !== 'present' || liquidatable?.keys[key]?.status !== 'present') continue;
     counts.liquidatable += 1;
@@ -66,6 +70,12 @@ export const classifyWorld = ({
       continue;
     }
     idle.push({ key, sizing: fact.value });
+    const position = positions?.keys[key];
+    const dustSkips = fact.value.skips.filter(({ reason }) => reason === 'below_swap_floor').length;
+    if (dustSkips && position?.status === 'present') {
+      const { marketId } = position.value;
+      dustSkipsByMarket[marketId] = (dustSkipsByMarket[marketId] ?? 0) + dustSkips;
+    }
     if (fact.value.plans.length === 0) {
       counts.planSkipped += 1;
       continue;
@@ -73,7 +83,11 @@ export const classifyWorld = ({
     counts.planned += 1;
     if (isBackedOff(backoff, key, taskOf(fact.value))) counts.backoffSkipped += 1;
   }
-  return { ...counts, idle };
+  return {
+    ...counts,
+    idle,
+    ...(Object.keys(dustSkipsByMarket).length > 0 && { dustSkipsByMarket }),
+  };
 };
 
 /**
@@ -98,12 +112,12 @@ export const createReporter = (deps: {
         marketId: reading?.marketId,
         borrower: reading?.borrower,
         collateralIndex,
+        ...(postMaturityMode !== undefined && { postMaturityMode }),
         reason,
         ...(headroom && {
           headroomBps: headroom.bps,
           headroomFloorBps: deps.headroomFloorBps,
           lif: headroom.lif,
-          postMaturityMode: headroom.postMaturityMode,
           ...(reading && {
             secondsSinceMaturity: reading.out.blockTimestamp - reading.out.market.maturity,
           }),
@@ -112,10 +126,10 @@ export const createReporter = (deps: {
     }
   };
 
-  const reportWorld = ({ positions, complete, ...world }: WorldState) => {
+  const reportWorld = (world: WorldState) => {
     const { idle, ...counts } = classifyWorld(world);
     for (const { key, sizing } of idle) {
-      const reading = positions?.keys[key];
+      const reading = world.positions?.keys[key];
       reportSkips(
         key,
         sizing,
@@ -127,7 +141,7 @@ export const createReporter = (deps: {
       ...stats.flush(),
       ...counts,
       cooledDown: 0,
-      complete,
+      complete: world.complete,
       ...pendingFields(world.view),
     });
   };

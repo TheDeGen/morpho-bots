@@ -28,11 +28,13 @@ import {
   VaultV2MorphoMarketV1Adapter,
 } from '@morpho-org/blue-sdk';
 import { fetchAccrualVaultV2, vaultV2Abi } from '@morpho-org/blue-sdk-viem';
+import { withLenses } from '@morpho-org/viem-dlc/solidity';
 import { base, createDeploylessClient, ethereum as mainnet, rpcEndpoints } from '@repo/kit';
 import { ensureError } from '@repo/utils';
 import { getAddress } from 'viem';
 import { getBlock, getBlockNumber, multicall, readContract } from 'viem/actions';
 
+import { lenses } from '../generated/lenses.js';
 import { fetchVaults } from '../src/vault-data';
 import { InvalidProbeConfigError } from './errors';
 
@@ -122,7 +124,9 @@ async function main() {
   // Any address works — `isAllocator` is just another field to compare.
   const eoa = getAddress(process.env.EOA?.trim() ?? `0x${'11'.repeat(20)}`);
 
-  const client = createDeploylessClient({ chain, endpoints: rpcEndpoints(chain, rpcUrl) });
+  const client = createDeploylessClient({ chain, endpoints: rpcEndpoints(chain, rpcUrl) }).extend(
+    withLenses(lenses),
+  );
   const blockNumber = (await getBlockNumber(client)) - HEAD_LAG;
   console.log(`[probe] chain ${chainId} · vault ${vault} · block ${blockNumber}`);
 
@@ -139,7 +143,7 @@ async function main() {
   const sdkStart = Date.now();
   const [block, vaultV2] = await Promise.all([
     getBlock(client, { blockNumber }),
-    fetchAccrualVaultV2(vault, client, { chainId, blockNumber }),
+    fetchAccrualVaultV2(vault, client, { blockNumber }),
   ]);
   const adapter = vaultV2.accrualAdapters.find(
     (candidate): candidate is MarketAdapter =>
@@ -152,9 +156,11 @@ async function main() {
 
   const collateralTokens = [...new Set(markets.map((m) => getAddress(m.params.collateralToken)))];
   const capIds = [
-    VaultV2MorphoMarketV1Adapter.adapterId(adapterAddress),
-    ...collateralTokens.map((token) => VaultV2MorphoMarketV1Adapter.collateralId(token)),
-    ...markets.map((m) => VaultV2MorphoMarketV1Adapter.marketParamsId(adapterAddress, m.params)),
+    VaultV2MorphoMarketV1Adapter.adapterCapId(adapterAddress),
+    ...collateralTokens.map((token) => VaultV2MorphoMarketV1Adapter.collateralCapId(token)),
+    ...markets.map((m) =>
+      VaultV2MorphoMarketV1Adapter.adapterMarketCapId(adapterAddress, m.params),
+    ),
   ];
   const capReads = await multicall(client, {
     allowFailure: false,
@@ -229,7 +235,7 @@ async function main() {
       compare(
         at('capId'),
         lens.capId,
-        VaultV2MorphoMarketV1Adapter.marketParamsId(adapterAddress, sdk.params),
+        VaultV2MorphoMarketV1Adapter.adapterMarketCapId(adapterAddress, sdk.params),
       ),
       compare(at('params.loanToken'), lens.params.loanToken, sdk.params.loanToken),
       compare(

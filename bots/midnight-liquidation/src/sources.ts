@@ -8,7 +8,7 @@ import { lensKey, tryCatch } from '@repo/utils';
 
 import type { BorrowerCandidate } from './discovery/borrowers';
 import type { PositionRead } from './liquidation';
-import type { LensInput, LensOut } from './state/lens.sol';
+import type { LensInput, LensOut } from './state/positions';
 
 import {
   CandidatesApiRefusedError,

@@ -2,6 +2,7 @@ import type { ReportCommand } from '@repo/kernel';
 import type { JournalRunCap, Logger } from '@repo/kit';
 import type { Address } from 'viem';
 
+import { DETERMINISTIC_DEPLOYMENT_PROXY, withLenses } from '@morpho-org/viem-dlc/solidity';
 import { runIdAt } from '@repo/controller';
 import {
   assertContractDeployed,
@@ -20,6 +21,7 @@ import { tryCatch } from '@repo/utils';
 import { join } from 'node:path';
 import { getBalance, getBlockNumber } from 'viem/actions';
 
+import { lenses } from '../generated/lenses.js';
 import { loadConfig } from './config';
 import { encodeReallocation } from './encode';
 import { InvalidConfigError, InvalidVaultError } from './errors';
@@ -74,6 +76,11 @@ async function main() {
   const client = createDeploylessClient({
     chain: config.chain,
     endpoints: config.endpoints,
+  }).extend(withLenses(lenses));
+
+  await assertContractDeployed(client, DETERMINISTIC_DEPLOYMENT_PROXY, {
+    label: 'deterministic deployment proxy',
+    hint: 'the vault lens is created through it inside every read',
   });
 
   const account = reallocatorAccount(config);

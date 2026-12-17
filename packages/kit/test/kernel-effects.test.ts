@@ -136,10 +136,12 @@ describe('kernel transaction signing', () => {
     estimatedGas = GAS,
     {
       maxGasLimit = 1_000n,
+      maxPriorityFeePerGasWei,
       baseFees = [10n],
       rewards,
     }: {
       maxGasLimit?: bigint;
+      maxPriorityFeePerGasWei?: bigint;
       baseFees?: readonly bigint[];
       rewards?: readonly bigint[] | 'fails' | 'stalls';
     } = {},
@@ -201,6 +203,7 @@ describe('kernel transaction signing', () => {
         broadcastRaw,
       } as unknown as Signer,
       maxFeePerGasWei,
+      maxPriorityFeePerGasWei,
       maxGasLimit,
       materialize: () => Promise.reject(new Error('none')),
       logger: {
@@ -278,6 +281,45 @@ describe('kernel transaction signing', () => {
     expect(sign).toHaveBeenCalledWith(
       expect.objectContaining({ maxFeePerGas: 24n, maxPriorityFeePerGas: 3n, nonce: 7 }),
     );
+  });
+
+  it.each([0n, 3n])('caps first tips at %s wei without losing base-fee headroom', async (cap) => {
+    const { effects, sign } = signing(1_000n, GAS, {
+      maxPriorityFeePerGasWei: cap,
+      rewards: [50n],
+    });
+    for (const request of [bid(), fill({})]) {
+      expect(await effects.signTx(payload, request, guard)).toMatchObject({
+        bid: { maxFeePerGas: 20n + cap, maxPriorityFeePerGas: cap, gas: 120n },
+      });
+    }
+    expect(sign).toHaveBeenCalledTimes(2);
+  });
+
+  it('bumps a replacement step above the first bid priority cap', async () => {
+    const { effects } = signing(1_000n, GAS, { maxPriorityFeePerGasWei: 3n });
+    expect(await effects.signTx(payload, bid(outbid(23n, 3n)), guard)).toMatchObject({
+      bid: { maxFeePerGas: 25n, maxPriorityFeePerGas: 4n, gas: 120n },
+    });
+  });
+
+  it('signs a nonce fill that outbids a zero-tip candidate despite a zero priority cap', async () => {
+    const { effects } = signing(1_000n, GAS, { maxPriorityFeePerGasWei: 0n });
+    expect(
+      await effects.signTx({ ...payload, to: FROM }, fill(outbid(20n, 0n)), guard),
+    ).toMatchObject({
+      bid: { maxFeePerGas: 22n, maxPriorityFeePerGas: 1n, gas: 120n },
+    });
+  });
+
+  it('can sign a zero-tip bid when the base fee is also zero', async () => {
+    const { effects } = signing(1_000n, GAS, {
+      maxPriorityFeePerGasWei: 0n,
+      baseFees: [0n],
+    });
+    expect(await effects.signTx(payload, bid(), guard)).toMatchObject({
+      bid: { maxFeePerGas: 0n, maxPriorityFeePerGas: 0n, gas: 120n },
+    });
   });
 
   it('stops a step one bump below the fee ceiling, where a fill can still outbid it', async () => {

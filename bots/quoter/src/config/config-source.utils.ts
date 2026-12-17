@@ -118,6 +118,7 @@ const environmentKeys = [
   'NATIVE_RESERVE_WEI',
   'SIGNER_NATIVE_RESERVE_WEI',
   'MAX_FEE_GWEI',
+  'MAX_PRIORITY_FEE_GWEI',
   'MAX_TRANSACTION_SPEND_WEI',
   'MAX_PUBLICATION_GAS',
   'MAX_PUBLICATION_DATA_BYTES',
@@ -177,6 +178,7 @@ const yamlKeys = {
     'nativeReserveWei',
     'signerNativeReserveWei',
     'maxFeeGwei',
+    'maxPriorityFeeGwei',
     'maxTransactionSpendWei',
     'maxPublicationGas',
     'maxPublicationDataBytes',
@@ -299,7 +301,7 @@ const ROOT_SCALARS: Readonly<Record<string, string>> = {
 };
 
 /** Fee bounds are decimal gwei; see `positiveGweiWeiValue` in `config.utils.ts`. */
-const yamlDecimalEnvironmentKeys = new Set(['MAX_FEE_GWEI']);
+const yamlDecimalEnvironmentKeys = new Set(['MAX_FEE_GWEI', 'MAX_PRIORITY_FEE_GWEI']);
 
 const scalar = (value: unknown, field: string) => {
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint') {
@@ -348,7 +350,7 @@ const yamlSource = (input: unknown, readOnly: boolean): ConfigurationSource => {
           `${yamlName} must not be empty; remove it to leave the top-up off`,
         );
       }
-      if (value === '') continue;
+      if (value === '' && environmentName !== 'MAX_PRIORITY_FEE_GWEI') continue;
       if (yamlDecimalEnvironmentKeys.has(environmentName) && !/^\d+(\.\d{1,9})?$/.test(value)) {
         throw new ConfigValidationError(
           yamlName,
@@ -400,6 +402,7 @@ const yamlSource = (input: unknown, readOnly: boolean): ConfigurationSource => {
     nativeReserveWei: 'NATIVE_RESERVE_WEI',
     signerNativeReserveWei: 'SIGNER_NATIVE_RESERVE_WEI',
     maxFeeGwei: 'MAX_FEE_GWEI',
+    maxPriorityFeeGwei: 'MAX_PRIORITY_FEE_GWEI',
     maxTransactionSpendWei: 'MAX_TRANSACTION_SPEND_WEI',
     maxPublicationGas: 'MAX_PUBLICATION_GAS',
     maxPublicationDataBytes: 'MAX_PUBLICATION_DATA_BYTES',
@@ -555,6 +558,7 @@ const yamlEnvironmentPaths: Partial<
   NATIVE_RESERVE_WEI: ['setup', 'nativeReserveWei'],
   SIGNER_NATIVE_RESERVE_WEI: ['setup', 'signerNativeReserveWei'],
   MAX_FEE_GWEI: ['setup', 'maxFeeGwei'],
+  MAX_PRIORITY_FEE_GWEI: ['setup', 'maxPriorityFeeGwei'],
   MAX_TRANSACTION_SPEND_WEI: ['setup', 'maxTransactionSpendWei'],
   MAX_PUBLICATION_GAS: ['setup', 'maxPublicationGas'],
   MAX_PUBLICATION_DATA_BYTES: ['setup', 'maxPublicationDataBytes'],
@@ -694,9 +698,10 @@ const CALLBACK_ENVIRONMENT_KEYS: ReadonlySet<string> = new Set([
   'CALLBACK_MINIMUM_SUPPLY_ASSETS',
 ]);
 
-/** Like `rootOverride`: a blank callback value keeps the YAML `callback`. */
+/** Compose's empty optional fee cap and blank callback values keep the YAML settings. */
 const overridesYaml = (environment: Environment, key: string) => {
   const value = environment[key];
+  if (key === 'MAX_PRIORITY_FEE_GWEI') return value !== undefined && value !== '';
   return value !== undefined && !(CALLBACK_ENVIRONMENT_KEYS.has(key) && value.trim() === '');
 };
 

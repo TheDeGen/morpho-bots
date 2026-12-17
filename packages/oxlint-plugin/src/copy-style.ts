@@ -52,14 +52,16 @@ const hasWhitespace = (text: string) => /\s/.test(text);
 type Visitor = ReturnType<Rule['create']>;
 type Tag = Parameters<NonNullable<Visitor['TaggedTemplateExpression']>>[0]['tag'];
 
-const isSolTag = (tag: Tag): boolean =>
-  tag.type === 'Identifier'
-    ? tag.name === 'sol'
-    : tag.type === 'CallExpression' && tag.callee.type !== 'Super' && isSolTag(tag.callee);
+/** A viem-dlc lens body, `view('…').using({…})\`…\``: Solidity, not copy. */
+const isLensTag = (tag: Tag): boolean =>
+  tag.type === 'CallExpression' &&
+  tag.callee.type === 'MemberExpression' &&
+  tag.callee.property.type === 'Identifier' &&
+  tag.callee.property.name === 'using';
 
 export const copyStyle: Rule = {
   create: (context) => {
-    let solDepth = 0;
+    let lensDepth = 0;
     return {
       Program() {
         for (const comment of context.sourceCode.getAllComments()) {
@@ -68,10 +70,10 @@ export const copyStyle: Rule = {
         }
       },
       TaggedTemplateExpression(node) {
-        if (isSolTag(node.tag)) solDepth++;
+        if (isLensTag(node.tag)) lensDepth++;
       },
       'TaggedTemplateExpression:exit'(node) {
-        if (isSolTag(node.tag)) solDepth--;
+        if (isLensTag(node.tag)) lensDepth--;
       },
       Literal(node) {
         if (typeof node.value !== 'string' || !hasWhitespace(node.value)) return;
@@ -79,7 +81,7 @@ export const copyStyle: Rule = {
       },
       TemplateElement(node) {
         const text = node.value.cooked ?? '';
-        if (solDepth > 0 || !hasWhitespace(text)) return;
+        if (lensDepth > 0 || !hasWhitespace(text)) return;
         for (const message of copyIssues(text)) context.report({ node, message });
       },
       JSXText(node) {

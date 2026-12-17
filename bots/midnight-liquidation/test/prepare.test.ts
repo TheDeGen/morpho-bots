@@ -4,7 +4,7 @@ import type { QuoteOutcome, SwapPlan } from '@repo/swaps';
 
 import { firstBid } from '@repo/kit';
 import { LEAK_URL, recordLogs, SECRET } from '@repo/kit/testing';
-import { parseGwei } from 'viem';
+import { parseGwei, parseUnits } from 'viem';
 import { describe, expect, it } from 'vitest';
 
 import type { PositionReading } from '../src/liquidation';
@@ -95,6 +95,37 @@ const harness = (
 };
 
 describe('preparing a Midnight liquidation', () => {
+  it.each([
+    ['fresh', 1_001, 'no_plan'],
+    ['expired', 1_000, 'unpriced'],
+    ['missing', undefined, 'unpriced'],
+  ] as const)(
+    'declines a sub-cent swap without a quote or backoff with a %s loan price',
+    async (_, expiry, reason) => {
+      const dust = request([0]);
+      const out = dust.input.out;
+      out.collaterals = out.collaterals.map((slot) => ({ ...slot, amt: parseUnits('0.002', 18) }));
+      const prices =
+        expiry === undefined
+          ? {}
+          : readingsOf(
+              {
+                ...PRICES,
+                [LOAN]: { decimals: 18, priceE8: parseUnits('4', 8) },
+              },
+              expiry,
+            );
+      const { deps, attempted } = harness({
+        quotes: () => {
+          throw new Error('unexpected quote');
+        },
+      });
+      const answer = await preparePosition(dust, { ...pricingFor(), prices }, deps);
+      expect(answer).toEqual({ ok: false, reason, backoff: false });
+      expect(attempted).toHaveLength(0);
+    },
+  );
+
   it('answers with the first alternative that quotes and simulates, as a call to the Executor', async () => {
     const { deps, stats, attempted } = harness();
     const answer = await preparePosition(request(), pricingFor(), deps);

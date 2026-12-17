@@ -9,8 +9,8 @@ import {
   type Tree,
 } from '@morpho-org/midnight-sdk';
 import { morphoViemExtension } from '@morpho-org/morpho-sdk';
-import { blueAbi } from '@morpho-org/morpho-sdk/abis';
-import { getChainAddress } from '@morpho-org/morpho-ts';
+import { blueAbi, blueOracleAbi } from '@morpho-org/morpho-sdk/abis';
+import { getChainAddress, Time } from '@morpho-org/morpho-ts';
 import { decodeLedger, type KernelState } from '@repo/kernel';
 import { kernelLedgerName, rpcEndpoint, rpcEndpoints } from '@repo/kit';
 import { blueFundingValidator } from '@repo/validators';
@@ -101,6 +101,8 @@ const REPAID = 30_000_000n;
 const FINALITY_MINING_BATCH = 8;
 /** `MAX_APPROVE_GAS`, `MAX_SUPPLY_GAS` and `MAX_TRANSFER_GAS` in `src/kernel.ts`. */
 const GAS_CEILINGS = { approve: 120_000n, supply: 400_000n, return: 150_000n };
+/** The SDK refuses a take whose deadline is not within the hour after its clock. */
+const takeDeadline = () => Time.timestamp() + 600n;
 
 const wallet = (anvil: AnvilHandle, account: typeof maker) =>
   createWalletClient({ account, chain: base, transport: http(anvil.rpcUrl) })
@@ -274,12 +276,12 @@ describe('lend offers funded by a Blue callback on a pinned Base fork', () => {
     const take = midnight.takeLend({
       accountAddress: lender.address,
       marketData: await midnight.getMarketData(LENT_MARKET_ID),
-      assets,
-      minUnits: 0n,
+      target: { type: 'assets', assets, minUnits: 1n },
       takeableOffers: [
         { units: offer.maxUnits - consumed, offer, ratifierData: sell.ratifierData },
       ],
-      deadline: maxUint256,
+      maxContinuousFee: maxUint256,
+      deadline: takeDeadline(),
     });
     for (const requirement of await take.getRequirements()) {
       if ('sign' in requirement) throw new TypeError('Unexpected signing requirement for a take');
@@ -298,7 +300,7 @@ describe('lend offers funded by a Blue callback on a pinned Base fork', () => {
       marketId: REFERENCE_MARKET_ID,
     });
     const makerWallet = wallet(anvil, maker);
-    const blue = getChainAddress(base.id, 'morpho');
+    const blue = getChainAddress(base.id, 'blue');
     await setTokenBalance(anvil, {
       token: USDC,
       account: maker.address,
@@ -369,20 +371,39 @@ describe('lend offers funded by a Blue callback on a pinned Base fork', () => {
       account: ANVIL_TAKER_ACCOUNT.address,
       amount: TAKER_COLLATERAL,
     });
+    // The SDK checks the take's deadline and the offer's expiry against its clock, not the fork's.
+    await followHead(anvil!);
     const take = midnight.supplyCollateralTakeBorrow({
       accountAddress: ANVIL_TAKER_ACCOUNT.address,
       marketData: market,
-      collateralIndex: BigInt(
-        market.params.collateralParams.findIndex((collateral) =>
-          isAddressEqual(collateral.token, CBBTC),
+      positionData: await midnight.getPositionData({
+        marketId: LENT_MARKET_ID,
+        accountAddress: ANVIL_TAKER_ACCOUNT.address,
+      }),
+      collateralPrices: await Promise.all(
+        market.params.collateralParams.map(({ oracle }) =>
+          anvil!.client.readContract({
+            address: oracle,
+            abi: blueOracleAbi,
+            functionName: 'price',
+          }),
         ),
       ),
-      collateralAssets: TAKER_COLLATERAL,
-      loanAssets: TAKEN,
-      maxUnits: TAKEN * 2n,
+      collateralSupplies: [
+        {
+          collateralIndex: BigInt(
+            market.params.collateralParams.findIndex((collateral) =>
+              isAddressEqual(collateral.token, CBBTC),
+            ),
+          ),
+          assets: TAKER_COLLATERAL,
+        },
+      ],
+      target: { type: 'assets', assets: TAKEN, maxUnits: TAKEN * 2n },
       takeableOffers: [{ units: TAKEN * 2n, offer, ratifierData: item.ratifierData }],
-      deadline: maxUint256,
+      deadline: takeDeadline(),
     });
+    vi.useRealTimers();
     for (const requirement of await take.getRequirements()) {
       if ('sign' in requirement) throw new TypeError('Unexpected signing requirement for a take');
       await send(takerWallet, requirement, 'Take requirement');
@@ -696,8 +717,12 @@ describe('lend offers funded by a Blue callback on a pinned Base fork', () => {
       const repayment = midnight.repayWithdrawCollateral({
         accountAddress: ANVIL_TAKER_ACCOUNT.address,
         marketData: await midnight.getMarketData(LENT_MARKET_ID),
-        repayAssets: REPAID,
-        withdrawCollateralAssets: 0n,
+        positionData: await midnight.getPositionData({
+          marketId: LENT_MARKET_ID,
+          accountAddress: ANVIL_TAKER_ACCOUNT.address,
+        }),
+        collateralPrices: [],
+        repay: { type: 'assets', assets: REPAID },
         deadline: maxUint256,
       });
       for (const requirement of await repayment.getRequirements()) {

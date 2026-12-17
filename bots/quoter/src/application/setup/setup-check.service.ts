@@ -1,6 +1,7 @@
 import type { blueMarketParamsAbi } from '@morpho-org/morpho-sdk/abis';
 import type { AbiParameterToPrimitiveType, Address, Hex } from 'viem';
 
+import { DETERMINISTIC_DEPLOYMENT_PROXY } from '@morpho-org/viem-dlc/solidity';
 import { withActiveSpan } from '@repo/telemetry';
 
 import type { SupportedChainId } from '../../config/supported-chains.utils';
@@ -397,6 +398,7 @@ export class SetupCheckService {
       capture(() => this.state.getChainId()),
       referenceChainIdRead,
       capture(() => this.state.getCode(this.config.midnight)),
+      capture(() => this.state.getCode(DETERMINISTIC_DEPLOYMENT_PROXY)),
       derivedSignerRead,
       makerSigns
         ? capture(() => this.state.getNativeBalance(this.config.maker))
@@ -423,6 +425,7 @@ export class SetupCheckService {
       chainId,
       referenceChainId,
       midnightCode,
+      deploymentProxyCode,
       derivedSigner,
       nativeBalance,
       allowance,
@@ -617,7 +620,7 @@ export class SetupCheckService {
         };
 
     const checks: SetupCheck[] = [
-      chainCheck(this.config, chainId, { midnightCode, referenceChainId }),
+      chainCheck(this.config, chainId, { midnightCode, deploymentProxyCode, referenceChainId }),
       signerCheck,
       nativeCheck,
       signerNativeCheck,

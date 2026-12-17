@@ -42,7 +42,7 @@ Both validators below claim a vault's own reallocation call, and share two prope
 ### 2.1 Vault V1
 
 `vaultV1ReallocationValidator({ vaults })`, id `vault-v1-reallocation`, version 1. Assumes Morpho
-Vault V1 `reallocate(MarketAllocation[])` as encoded by `@morpho-org/morpho-ts` 2.10.0
+Vault V1 `reallocate(MarketAllocation[])` as encoded by `@morpho-org/morpho-ts` 4.7.0
 (review).
 
 **Claims** every transaction whose `to` is one of `vaults`, and nothing else ("claims only
@@ -76,8 +76,8 @@ vault").
 
 `vaultV2ReallocationValidator({ adapters })`, id `vault-v2-reallocation`, version 1. `adapters` maps
 each whitelisted VaultV2 to its one Morpho Market V1 adapter. Assumes VaultV2 `multicall`,
-`allocate` and `deallocate` as encoded by `@morpho-org/morpho-ts` 2.10.0, and Blue's share math as
-`@morpho-org/blue-sdk` 6.7.0 implements it (review).
+`allocate` and `deallocate` as encoded by `@morpho-org/morpho-ts` 4.7.0, and Blue's share math as
+`@morpho-org/blue-sdk` 8.6.0 implements it (review).
 
 **Refuses to be built** when `adapters` names a vault twice, in any letter case, or holds a key or
 value that is not an address or carries a wrong checksum, so no configuration leaves which adapter a
@@ -244,7 +244,7 @@ recorded callback-funded case the same way ("reads as recorded under"). The sent
 binds a callback-funded buy too. Assumes Midnight's `take` and `BlueBuyCallback.onBuy`
 as summarized in
 [kernel SPEC §9.2](../kernel/SPEC.md#92-midnight-offers), and Blue's `MarketParams` tuple as
-`marketParamsAbi` in `@morpho-org/morpho-ts` 2.10.0 encodes it (review).
+`marketParamsAbi` in `@morpho-org/morpho-ts` 4.7.0 encodes it (review).
 
 **`callback: { address, market }`** names the maker's `BlueBuyCallback` and the Blue Market it funds
 buys from, as `InputMarketParams` from `@morpho-org/blue-sdk`. Only `undefined` leaves it off. The
@@ -333,8 +333,8 @@ named case above.
 `blueFundingValidator(config)`, id `blue-funding`, version 1. `config` is `{ chainId, signer }` and
 either `{ mode: 'supply', callback, market }` or `{ mode: 'return', maker, loanToken }`. Assumes
 Blue's `supply(MarketParams marketParams, uint256 assets, uint256 shares, address onBehalf, bytes
-data)` as encoded by `blueAbi` in `@morpho-org/blue-sdk-viem` 5.4.0, Blue's address and Market id
-as `@morpho-org/morpho-ts` 2.10.0 and `@morpho-org/blue-sdk` 6.7.0 give them, and ERC-20
+data)` as encoded by `blueAbi` in `@morpho-org/blue-sdk-viem` 7.8.0, Blue's address and Market id
+as `@morpho-org/morpho-ts` 4.7.0 and `@morpho-org/blue-sdk` 8.6.0 give them, and ERC-20
 `approve` and `transfer` as encoded by viem's `erc20Abi` (review). It takes no witness. It is how
 a bot's signer parks its own loan token, such as the inflows §6 pays it, in a Blue Market for a
 lend callback, or, in return mode, hands it back to the maker.

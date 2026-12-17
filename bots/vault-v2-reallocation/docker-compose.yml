@@ -35,6 +35,7 @@ services:
       MIN_UTILIZATION_DELTA_BIPS: ${MIN_UTILIZATION_DELTA_BIPS_1:-}
       ALLOW_IDLE_REALLOCATION: ${ALLOW_IDLE_REALLOCATION_1:-}
       MAX_FEE_GWEI: ${MAX_FEE_GWEI_1:?set MAX_FEE_GWEI_1}
+      MAX_PRIORITY_FEE_GWEI: ${MAX_PRIORITY_FEE_GWEI_1:-}
       # Start new deployments in dry-run: read/plan/simulate and log, never submit. Flip to false
       # once the logged reallocation.dry_run plans look right.
       DRY_RUN: ${DRY_RUN_1:-true}
@@ -75,6 +76,7 @@ services:
       MIN_UTILIZATION_DELTA_BIPS: ${MIN_UTILIZATION_DELTA_BIPS_8453:-}
       ALLOW_IDLE_REALLOCATION: ${ALLOW_IDLE_REALLOCATION_8453:-}
       MAX_FEE_GWEI: ${MAX_FEE_GWEI_8453:?set MAX_FEE_GWEI_8453}
+      MAX_PRIORITY_FEE_GWEI: ${MAX_PRIORITY_FEE_GWEI_8453:-}
       DRY_RUN: ${DRY_RUN_8453:-true}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       BETTERSTACK_SOURCE_TOKEN: ${BETTERSTACK_SOURCE_TOKEN:-}

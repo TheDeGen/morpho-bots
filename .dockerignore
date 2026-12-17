@@ -9,3 +9,5 @@
 **/.env
 **/.env.*
 framework/tests
+bots/*/generated
+bots/*/test/generated

@@ -3,6 +3,7 @@
 # (packages/*) resolves — see Dockerfile. Set chainId-suffixed URL or named RPC source inputs, a
 # LIQUIDATOR_PRIVATE_KEY and a MORPHO_API_KEY (a Morpho partner API key). MAX_FEE_GWEI,
 # FINALITY_<id> and KERNEL_ENROLLMENT_<id> have no default: the bot refuses to start without them.
+# MAX_PRIORITY_FEE_GWEI_<id> optionally caps tips per chain.
 # KERNEL_ENROLLMENT_<id> is `enrolling` on a chain's first start and `enrolled` after, so a lost
 # volume refuses to start instead of starting blank. Build with BUILD_REVISION=$(git rev-parse HEAD)
 # so the journal names the source it ran.
@@ -20,6 +21,7 @@ services:
       JOURNAL_RUN_CAP_BYTES: ${JOURNAL_RUN_CAP_BYTES:-1073741824}
       KERNEL_ENROLLMENT: ${KERNEL_ENROLLMENT_8453:?set KERNEL_ENROLLMENT_8453}
       MAX_FEE_GWEI: ${MAX_FEE_GWEI:?set MAX_FEE_GWEI}
+      MAX_PRIORITY_FEE_GWEI: ${MAX_PRIORITY_FEE_GWEI_8453:-}
       RPC_URL: ${RPC_URL_8453:-}
       RPC_URL_FALLBACK: ${RPC_URL_FALLBACK_8453:-}
       RPC_PROVIDERS: ${RPC_PROVIDERS_8453:-}
@@ -67,6 +69,7 @@ services:
       JOURNAL_RUN_CAP_BYTES: ${JOURNAL_RUN_CAP_BYTES:-1073741824}
       KERNEL_ENROLLMENT: ${KERNEL_ENROLLMENT_4663:?set KERNEL_ENROLLMENT_4663}
       MAX_FEE_GWEI: ${MAX_FEE_GWEI:?set MAX_FEE_GWEI}
+      MAX_PRIORITY_FEE_GWEI: ${MAX_PRIORITY_FEE_GWEI_4663:-}
       RPC_URL: ${RPC_URL_4663:-}
       RPC_URL_FALLBACK: ${RPC_URL_FALLBACK_4663:-}
       RPC_PROVIDERS: ${RPC_PROVIDERS_4663:-}

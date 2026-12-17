@@ -1,2 +1,3 @@
 export * from './abis.js';
-export * from './contracts.js';
+export { CrossedBooksResolver, Executor } from '../generated/index.js';
+export * from './singleton.js';

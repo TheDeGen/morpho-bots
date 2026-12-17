@@ -8,6 +8,7 @@ import {
 } from '@morpho-org/midnight-sdk';
 import { blueAbi, blueAdaptiveCurveIrmAbi } from '@morpho-org/morpho-sdk/abis';
 import { getChainAddress } from '@morpho-org/morpho-ts';
+import { withLenses } from '@morpho-org/viem-dlc/solidity';
 import { base, rpcEndpoints } from '@repo/kit';
 import {
   createClient,
@@ -24,6 +25,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import type { ConfigService } from '../../../src/config/config.service';
 
+import { lenses } from '../../../generated/lenses.js';
 import {
   createSignerCashRead,
   createWorldReads,
@@ -185,7 +187,7 @@ describe('the production world reads', () => {
   });
 
   test("read a callback's Blue supply in place of the allowance, at the same block, as Blue rounds it", async () => {
-    const blue = getChainAddress(CHAIN_ID, 'morpho');
+    const blue = getChainAddress(CHAIN_ID, 'blue');
     const blocks = node((call) => {
       if (!isAddressEqual(call.to, blue)) return undefined;
       return slice(call.data, 0, 4) === POSITION
@@ -242,7 +244,7 @@ describe('the production world reads', () => {
     const client = createClient({
       chain: base,
       transport: custom({ request: async () => answer }),
-    }) as unknown as ReadClient;
+    }).extend(withLenses(lenses)) as unknown as ReadClient;
     const reads = createWorldReads(config, client);
     const block = blockOf(HELD);
     const refused = expect.objectContaining({
@@ -278,7 +280,7 @@ describe("the signer's cash read", () => {
       },
     });
   const answering = (rate: bigint) => (call: { to: Hex; data: Hex }) => {
-    if (isAddressEqual(call.to, getChainAddress(CHAIN_ID, 'morpho')))
+    if (isAddressEqual(call.to, getChainAddress(CHAIN_ID, 'blue')))
       return encodeFunctionResult({ abi: blueAbi, functionName: 'market', result: MARKET_STATE });
     if (isAddressEqual(call.to, irm))
       return encodeFunctionResult({

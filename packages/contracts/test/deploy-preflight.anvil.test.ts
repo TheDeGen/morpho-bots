@@ -20,7 +20,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { base, foundry } from 'viem/chains';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { CrossedBooksResolver, Executor } from '../dist/index.js';
+import { CrossedBooksResolver, Executor, singleton } from '../dist/index.js';
 import { preflightDeploy } from '../scripts/deploy-preflight';
 
 // See docs/CONVENTIONS.md#anvil-ports.
@@ -29,10 +29,10 @@ const RPC = `http://127.0.0.1:${PORT}`;
 const PACKAGE_DIR = fileURLToPath(new URL('..', import.meta.url));
 const MIDNIGHT = '0xAdedD8ab6dE832766Fedf0FaC4992E5C4D3EA18A';
 
-const EXECUTOR = { script: 'deploy-executor.ts', singleton: Executor.with() };
+const EXECUTOR = { script: 'deploy-executor.ts', singleton: singleton(Executor) };
 const RESOLVER = {
   script: 'deploy-crossed-books-resolver.ts',
-  singleton: CrossedBooksResolver.with(MIDNIGHT),
+  singleton: singleton({ ...CrossedBooksResolver, args: [MIDNIGHT] }),
 };
 const SCRIPTS = [EXECUTOR, RESOLVER];
 type Singleton = (typeof SCRIPTS)[number]['singleton'];
@@ -156,5 +156,23 @@ describe.skipIf(!hasAnvil)('deploy scripts against a local chain', { timeout: 60
       'message',
       `Could not price the deploy from ${address}: the deploy reverts or an RPC read failed`,
     );
+  });
+
+  it('deploys the CrossedBooksResolver at its derived address, built for the given Midnight', async () => {
+    const { script, singleton } = RESOLVER;
+    const { key, address } = freshDeployer();
+    await client.setBalance({ address, value: parseEther('1') });
+
+    const { status, stderr } = run(script, key);
+
+    expect(stderr).toBe('');
+    expect(status).toBe(0);
+    expect(
+      await client.readContract({
+        address: singleton.address,
+        abi: CrossedBooksResolver.abi,
+        functionName: 'MIDNIGHT',
+      }),
+    ).toBe(MIDNIGHT);
   });
 });

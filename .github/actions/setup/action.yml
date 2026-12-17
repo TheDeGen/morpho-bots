@@ -62,3 +62,9 @@ runs:
       if: ${{ inputs.build-contracts == 'true' }}
       shell: bash
       run: bun run --cwd packages/contracts build
+
+    # Each bot's lens registry is gitignored, and its imports, types and tests read it.
+    - name: Generate lens registries
+      if: ${{ inputs.build-contracts == 'true' }}
+      shell: bash
+      run: bun run generate:lenses

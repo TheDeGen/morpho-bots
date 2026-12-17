@@ -1,6 +1,6 @@
 import type { Address } from 'viem';
 
-import { Executor } from '@repo/contracts';
+import { Executor, singleton } from '@repo/contracts';
 import {
   BALANCE_EVERY_MS,
   blocksFor,
@@ -305,7 +305,7 @@ describe('loadConfig', () => {
 
   it('defaults to the Executor deterministic CREATE2 address when EXECUTOOOR_ADDRESS is unset', () => {
     const config = loadConfig(baseEnv({ EXECUTOOOR_ADDRESS: undefined }), deps);
-    expect(config.executooorAddress).toBe(getAddress(Executor.with().address));
+    expect(config.executooorAddress).toBe(getAddress(singleton(Executor).address));
   });
 
   it('throws on a too-short private key', () => {

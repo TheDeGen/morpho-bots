@@ -9,7 +9,7 @@ ruleTester.run('copy-style', copyStyle, {
     '// Deployed on chain 8453\nconst a = 1',
     "// The `erc4626` unwrapper runs first, before 'erc4626' logging\nconst a = 1",
     '// An ERC-4626 vault on a Blue Market with an APY cap\nconst a = 1',
-    "const Lens = sol('Lens')`// reads on-chain state of the Blue market`",
+    "export const readX = view('readX(uint256 x) returns (uint256)').using({})`// reads on-chain state of the Blue market`",
     '// Vault V1 and Vault V2 on Morpho Blue, via the `MetaMorpho` ABI\nconst a = 1',
     "import type { TakeableOffer } from './order-book'",
   ],

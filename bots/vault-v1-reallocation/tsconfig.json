@@ -1,9 +1,8 @@
 {
   "extends": "@repo/typescript-config/base",
   "compilerOptions": {
-    "types": ["node"],
-    "plugins": [{ "name": "soltag/plugin" }]
+    "types": ["node"]
   },
-  "include": ["src", "test", "scripts", ".soltag/types.d.ts"],
+  "include": ["src", "test", "scripts"],
   "exclude": ["node_modules"]
 }

@@ -1,6 +1,6 @@
 /**
  * One-shot, idempotent deployment of the generic Executor singleton to its deterministic CREATE2
- * address via the canonical Foundry/Arachnid deterministic-deployment-proxy. Reuses `Executor.with()`
+ * address via the canonical Foundry/Arachnid deterministic-deployment-proxy. Reuses `singleton(Executor)`
  * so the deployed address provably matches the bot's derived address and the deployless lens (one
  * salt, one source of truth). The Executor has no constructor, so the bytecode — and therefore the
  * address — is identical on every chain (given the pinned solc + optimizer settings).
@@ -11,7 +11,7 @@
  *
  * Idempotent: a no-op (exit 0) if the deterministic address already holds code.
  */
-import { Executor } from '@repo/contracts';
+import { Executor, singleton } from '@repo/contracts';
 import {
   createPublicClient,
   createWalletClient,
@@ -38,8 +38,8 @@ if (!isHex(privateKey, { strict: true }) || privateKey.length !== 66) {
 }
 
 // The deterministic address + the exact factory call (factoryData = salt ++ initcode), straight from
-// soltag — the same values the bot derives and the deployless lens uses.
-const { address, factory, factoryData } = Executor.with();
+// `singleton` — the same values the bot derives.
+const { address, factory, factoryData } = singleton(Executor);
 const account = privateKeyToAccount(privateKey);
 
 const transport = http(rpcUrl);

@@ -101,7 +101,7 @@ const liquidateWith = (
     const outer = decodeFunctionData({ abi: Executor.abi, data: first! });
     const inner = decodeFunctionData({
       abi: MorphoAbi,
-      data: (outer.args as unknown[])[3] as Hex,
+      data: (outer.args as readonly unknown[])[3] as Hex,
     });
     const innerArgs: readonly unknown[] = inner.args;
     const args = edit([...innerArgs]);
@@ -170,7 +170,7 @@ describe('executorLiquidationValidator on Blue', () => {
       tx(
         withCalls(exec(), ([first, ...rest]) => {
           const outer = decodeFunctionData({ abi: Executor.abi, data: first! });
-          const callData = (outer.args as unknown[])[3] as Hex;
+          const callData = (outer.args as readonly unknown[])[3] as Hex;
           return [
             ExecutorEncoder.buildCall(STRANGER, 0n, callData, {
               sender: MORPHO,

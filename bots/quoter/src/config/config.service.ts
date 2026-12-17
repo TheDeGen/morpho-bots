@@ -5,6 +5,7 @@ import { getChainAddress } from '@morpho-org/morpho-ts';
 import {
   fundsStepBid,
   optionalRpcEndpointsFromEnvironment,
+  parseMaxPriorityFeePerGasWei,
   rpcEndpointsFromEnvironment,
 } from '@repo/kit';
 import { inspect } from 'node:util';
@@ -60,6 +61,7 @@ export type { SignerIdentity } from './signer-identity.utils';
 /** Explicit transaction ceilings applied before any quoter transaction is signed. */
 export type QuoterWritePolicy = {
   maxFeePerGasWei: bigint;
+  maxPriorityFeePerGasWei?: bigint;
   maxTransactionSpendWei: bigint;
   maxPublicationGas: bigint;
   maxPublicationDataBytes: number;
@@ -73,12 +75,25 @@ export type QuoterWritePolicy = {
   enrollment: 'enrolling' | 'enrolled';
 };
 
+const priorityFeeCapValue = (environment: Environment) => {
+  try {
+    return parseMaxPriorityFeePerGasWei(environment);
+  } catch {
+    throw new ConfigValidationError(
+      'MAX_PRIORITY_FEE_GWEI',
+      'invalid-decimal',
+      'MAX_PRIORITY_FEE_GWEI must be a non-negative gwei amount with no fraction of a wei',
+    );
+  }
+};
+
 const writePolicyValue = (
   environment: Environment,
   method: Exclude<SignerIdentity, { readOnly: true }>['method'],
   { ratifier, chainId }: { ratifier: Address; chainId: SetupCheckConfig['chainId'] },
 ): QuoterWritePolicy => {
   const maxFeePerGasWei = positiveGweiWeiValue(environment, 'MAX_FEE_GWEI');
+  const maxPriorityFeePerGasWei = priorityFeeCapValue(environment);
   const maxTransactionSpendWei = positiveBigIntValue(environment, 'MAX_TRANSACTION_SPEND_WEI');
   if (!fundsStepBid(maxFeePerGasWei, maxTransactionSpendWei))
     throw new ConfigValidationError(
@@ -88,6 +103,7 @@ const writePolicyValue = (
     );
   return {
     maxFeePerGasWei,
+    ...(maxPriorityFeePerGasWei !== undefined && { maxPriorityFeePerGasWei }),
     maxTransactionSpendWei,
     maxPublicationGas: positiveBigIntValue(environment, 'MAX_PUBLICATION_GAS'),
     maxPublicationDataBytes: positiveIntegerValue(environment, 'MAX_PUBLICATION_DATA_BYTES'),

@@ -1,5 +1,6 @@
 import type { Hex } from 'viem';
 
+import { DETERMINISTIC_DEPLOYMENT_PROXY } from '@morpho-org/viem-dlc/solidity';
 import { SignerAccountError } from '@repo/kit';
 import { maxUint256 } from 'viem';
 import { describe, expect, test } from 'vitest';
@@ -297,6 +298,15 @@ describe('SetupCheckService', () => {
       arrange: (state, fail) => {
         state.getChainId = fail;
         state.getCode = async () => '0x';
+      },
+      error: () => timeout('rpc'),
+    },
+    {
+      name: 'a transient chain read beside a missing deployment proxy',
+      arrange: (state, fail) => {
+        state.getChainId = fail;
+        state.getCode = async (address) =>
+          address === DETERMINISTIC_DEPLOYMENT_PROXY ? '0x' : '0x1234';
       },
       error: () => timeout('rpc'),
     },
@@ -669,6 +679,21 @@ describe('SetupCheckService', () => {
     expect(JSON.stringify(chain)).not.toContain('0x1234');
   });
 
+  test('fails the chain check on a chain without the deployment proxy every lens read goes through', async () => {
+    const state = readyState();
+    state.getCode = async (address) =>
+      address === DETERMINISTIC_DEPLOYMENT_PROXY ? '0x' : '0x1234';
+    const report = await new SetupCheckService(state, config).check();
+    const chain = report.checks.find((check) => check.name === 'chain');
+
+    expect(chain?.status).toBe('failed');
+    expect(chain?.observed).toMatchObject({
+      midnightCode: 'deployed',
+      deploymentProxyCode: 'missing',
+    });
+    expect(report.ready).toBe(false);
+  });
+
   test('preserves a typed provider id when a compound setup read fails', async () => {
     const state = readyState();
     state.getBook = async () => {
@@ -843,7 +868,7 @@ describe('SetupCheckService', () => {
     };
     const state = readyState();
     state.getChainId = () => wait('chain-id', 8453);
-    state.getCode = () => wait('code', '0x1234');
+    state.getCode = (address) => wait(`code:${address}`, '0x1234');
     state.getDerivedSigner = () => wait('maker', maker);
     state.getNativeBalance = () => wait('balance', 10n);
     state.getLoanAllowance = () => wait('allowance', { spender: midnight, amount: maxUint256 });
@@ -879,7 +904,8 @@ describe('SetupCheckService', () => {
     expect(started.toSorted()).toEqual(
       [
         'chain-id',
-        'code',
+        `code:${midnight}`,
+        `code:${DETERMINISTIC_DEPLOYMENT_PROXY}`,
         'maker',
         'balance',
         'allowance',

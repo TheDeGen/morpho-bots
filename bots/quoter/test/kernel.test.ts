@@ -1023,7 +1023,7 @@ describe('the signer funding the callback', () => {
 
   const strangerKey = `0x${'22'.repeat(32)}` as const;
   const stranger = privateKeyToAccount(strangerKey);
-  const blue = getChainAddress(CHAIN, 'morpho');
+  const blue = getChainAddress(CHAIN, 'blue');
   const callback: Address = '0x9999999999999999999999999999999999999999';
   const blueMarket = {
     loanToken: market.loanToken,

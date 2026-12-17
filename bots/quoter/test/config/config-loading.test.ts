@@ -344,6 +344,26 @@ describe('ConfigService YAML and environment loading', () => {
     expect((await ConfigService.load({}, { configPath: path })).redeemWithdrawable).toBe(true);
   });
 
+  test('loads an optional priority fee cap from YAML and allows the environment to disable tips', async () => {
+    const directory = await temporaryDirectory();
+    const path = join(directory, 'operator.yaml');
+    await writeFile(
+      path,
+      yaml().replace('  maxFeeGwei: "100"', '  maxFeeGwei: "100"\n  maxPriorityFeeGwei: 0.0125'),
+    );
+    expect(
+      (await ConfigService.load({}, { configPath: path })).writePolicy?.maxPriorityFeePerGasWei,
+    ).toBe(12_500_000n);
+    expect(
+      (await ConfigService.load({ MAX_PRIORITY_FEE_GWEI: '' }, { configPath: path })).writePolicy
+        ?.maxPriorityFeePerGasWei,
+    ).toBe(12_500_000n);
+    expect(
+      (await ConfigService.load({ MAX_PRIORITY_FEE_GWEI: '0' }, { configPath: path })).writePolicy
+        ?.maxPriorityFeePerGasWei,
+    ).toBe(0n);
+  });
+
   test('rejects a YAML maxFeeGwei in exponent notation', async () => {
     const directory = await temporaryDirectory();
     const path = join(directory, 'operator.yaml');

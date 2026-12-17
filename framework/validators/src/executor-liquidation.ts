@@ -82,7 +82,7 @@ type InnerCall = Readonly<{
 const innerCall = (data: Hex): InnerCall => {
   const { functionName, args } = decodeExact(Executor.abi, data);
   if (functionName === 'call_g0oyU7o') {
-    const [target, value, context, callData] = args as readonly [Address, bigint, Hex, Hex];
+    const [target, value, context, callData] = args;
     return { target, value, context, callData, placeholders: [] };
   }
   if (functionName === 'callWithPlaceholders4845164670') {

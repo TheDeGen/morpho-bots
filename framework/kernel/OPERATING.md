@@ -54,7 +54,9 @@ contested gas auction is out of the running by design.
   wei, and at most a quarter of the cap, rounded up, and 1 gwei. When the node's fee history is
   empty, fails or takes more than 2 seconds, the tip is that quarter, at most 1 gwei, and the bot
   logs `fees.no_market_tip` once. The max fee is twice the base fee plus the tip, within the cap. A
-  tip of a quarter of the cap leaves room for about ten 12.5% tip bumps.
+  tip of a quarter of the cap leaves room for about ten 12.5% tip bumps. Set
+  `MAX_PRIORITY_FEE_GWEI` to cap the first bid's tip; zero disables it. Quoter uses
+  `setup.maxPriorityFeeGwei` from YAML if the environment variable is unset or empty.
 - **The gas limit.** The estimate plus 20%, within `MAX_GAS_LIMIT` (100,000 for a nonce fill) and
   what the spend bound funds at the max fee. An estimate above `MAX_GAS_LIMIT` isn't trimmed, and
   the signer's policy refuses it. A bound that cannot fund the estimate fails the bid with
@@ -63,7 +65,8 @@ contested gas auction is out of the running by design.
   every bot here, converted to the chain's blocks. The plan behind it then bids again at that nonce
   through every check of its first bid, or a fill takes the nonce. Each new bid raises both
   fees recorded at the nonce by 12.5%, rounded down, and at least 1 wei, and may raise the max fee
-  further toward twice the base fee plus the new tip, within the cap.
+  further toward twice the base fee plus the new tip, within the bid's per-gas and spend limits.
+  Replacements, including cancellations, ignore the first-bid tip cap.
 - **Uncertain.** A send with no answer the kernel trusts is `unknown`, and uncertain while no
   accepted higher bid at its nonce covers it. An uncertain send latches the kernel, which then takes
   no new work. SPEC §6 says when the kernel sends the stored bytes again and when it cancels the
@@ -97,7 +100,8 @@ lands nothing new. Where to look:
   kit logs no `tx.included` for them.
 
 If fees stay above the ceiling, check which setting limits the bid, `MAX_FEE_GWEI` or the spend
-bound, raise it within your approved spend, and restart.
+bound, raise it within your approved spend, and restart. Changing `MAX_PRIORITY_FEE_GWEI` does
+not change the recovery ceiling.
 
 ### Recovery
 

@@ -1,6 +1,7 @@
 import type { QuoteOutcome } from '@repo/swaps';
 import type { Address, Hex } from 'viem';
 
+import { withLenses } from '@morpho-org/viem-dlc/solidity';
 import { runIdAt } from '@repo/controller';
 import { createLedgerStore } from '@repo/kernel';
 import {
@@ -21,10 +22,11 @@ import { generatePrivateKey } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { LiquidationPlan } from '../../src/sizing/plan';
-import type { LensOut } from '../../src/state/lens.sol';
+import type { LensOut } from '../../src/state/positions';
 import type { ForkHandle, TestClient } from './harness';
 import type { SeededPosition } from './seed';
 
+import { lenses } from '../../generated/lenses.js';
 import { loadConfig } from '../../src/config';
 import { TIME_TO_MAX_LIF } from '../../src/constants';
 import { expectedLoanOut } from '../../src/execution/swap-step';
@@ -35,7 +37,7 @@ import { startLiquidator } from '../../src/run';
 import { isLiquidatable } from '../../src/runner/eligibility';
 import { createPlanSkipLog } from '../../src/runner/plan-skip-log';
 import { liquidatorSettings } from '../../src/settings';
-import { readMidnightLiquidationLens } from '../../src/state/lens.sol';
+import { fetchMidnightPositions } from '../../src/state/positions';
 import { createTickStats } from '../../src/stats';
 import { replayFile } from '../scenario/bot';
 import {
@@ -138,10 +140,10 @@ describe.skipIf(!FORK_URL)('fork: end-to-end liquidation of seeded Base Midnight
     const eoa = account.address;
     await fundEth(test, eoa);
     const logger = createLogger('info', { env: {} });
-    const client = createDeploylessClient(config);
+    const client = createDeploylessClient(config).extend(withLenses(lenses));
     const pair = { id: position.id, borrower: position.borrower, caller: executooor };
     const readPosition = async () => {
-      const read = await readMidnightLiquidationLens(client, MIDNIGHT, { pairs: [pair] });
+      const read = await fetchMidnightPositions(client, MIDNIGHT, { pairs: [pair] });
       return read.get(lensKey(position.id, position.borrower));
     };
     const seeded = await readPosition();
@@ -245,7 +247,7 @@ describe.skipIf(!FORK_URL)('fork: end-to-end liquidation of seeded Base Midnight
           complete: true,
         }),
         readLens: (pairs, at) =>
-          readMidnightLiquidationLens(client, MIDNIGHT, { pairs, blockHash: at.hash as Hex }),
+          fetchMidnightPositions(client, MIDNIGHT, { pairs, blockHash: at.hash as Hex }),
       },
       markets: { initial: listed() },
       refreshMarkets: async () => listed(),

@@ -3,9 +3,8 @@
   "compilerOptions": {
     "outDir": "dist",
     "rootDir": "src",
-    "tsBuildInfoFile": "./dist/tsconfig.tsbuildinfo",
-    "plugins": [{ "name": "soltag/plugin" }]
+    "tsBuildInfoFile": "./dist/tsconfig.tsbuildinfo"
   },
-  "include": ["src", ".soltag/types.d.ts"],
+  "include": ["src"],
   "exclude": ["node_modules", "dist", "test"]
 }

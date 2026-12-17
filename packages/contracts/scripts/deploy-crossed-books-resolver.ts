@@ -1,4 +1,4 @@
-import { CrossedBooksResolver } from '@repo/contracts';
+import { CrossedBooksResolver, singleton } from '@repo/contracts';
 import { createPublicClient, createWalletClient, getAddress, http, isAddress, isHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { base } from 'viem/chains';
@@ -17,7 +17,10 @@ if (!isHex(key, { strict: true }) || key.length !== 66)
   throw new Error('DEPLOYER_PRIVATE_KEY must be a 0x-prefixed 32-byte hex string');
 if (!isAddress(midnightRaw, { strict: false }))
   throw new Error('MIDNIGHT_ADDRESS must be an EVM address');
-const { address, factory, factoryData } = CrossedBooksResolver.with(getAddress(midnightRaw));
+const { address, factory, factoryData } = singleton({
+  ...CrossedBooksResolver,
+  args: [getAddress(midnightRaw)],
+});
 const transport = http(rpcUrl);
 const publicClient = createPublicClient({ chain: base, transport });
 const wallet = createWalletClient({ account: privateKeyToAccount(key), chain: base, transport });

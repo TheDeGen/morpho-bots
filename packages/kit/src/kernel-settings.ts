@@ -24,6 +24,7 @@ const WHOLE_NUMBER = /^\d+$/;
 /** What a transaction kernel bot runs under, read once at startup by {@link parseKernelSettings}. */
 export type KernelSettings = Readonly<{
   maxFeePerGasWei: bigint;
+  maxPriorityFeePerGasWei?: bigint;
   /** What one transaction may spend on fees, and so what the kernel reserves per unresolved nonce. */
   maxSpendWei: bigint;
   maxGasLimit: bigint;
@@ -51,6 +52,19 @@ const required = (env: Env, name: string) => {
   return value;
 };
 
+export const parseMaxPriorityFeePerGasWei = (env: Env): bigint | undefined => {
+  const name = 'MAX_PRIORITY_FEE_GWEI';
+  const raw = env[name];
+  if (raw === undefined || raw === '') return undefined;
+  const cap = raw.trim();
+  if (!GWEI_AMOUNT.test(cap))
+    throw new InvalidKernelSettingError(
+      name,
+      'must be a non-negative gwei amount with no fraction of a wei',
+    );
+  return parseGwei(cap);
+};
+
 const spendBounds = (env: Env, source: SpendBounds, maxFeePerGasWei: bigint) => {
   if (source === 'fee-cap')
     return {
@@ -74,9 +88,8 @@ const spendBounds = (env: Env, source: SpendBounds, maxFeePerGasWei: bigint) => 
 };
 
 /**
- * Reads a transaction kernel bot's settings from `env` for `chain`, all required, and refuses
- * bounds the kernel could not run under: fees that fund no step bid, or a finality depth outside
- * the reorg window.
+ * Reads a transaction kernel bot's settings from `env` for `chain` and refuses bounds the kernel
+ * could not run under: fees that fund no step bid, or a finality depth outside the reorg window.
  * @throws InvalidKernelSettingError, FinalityBeyondWindowError, MissingBuildIdentityError or
  * InvalidJournalRunCapError, each naming the setting; only the finality error echoes a value.
  */
@@ -109,8 +122,10 @@ export const parseKernelSettings = (
   const enrollment = required(env, 'KERNEL_ENROLLMENT');
   if (enrollment !== 'enrolling' && enrollment !== 'enrolled')
     throw new InvalidKernelSettingError('KERNEL_ENROLLMENT', 'must be enrolling or enrolled');
+  const maxPriorityFeePerGasWei = parseMaxPriorityFeePerGasWei(env);
   return {
     maxFeePerGasWei,
+    ...(maxPriorityFeePerGasWei !== undefined && { maxPriorityFeePerGasWei }),
     maxSpendWei,
     maxGasLimit,
     finality,

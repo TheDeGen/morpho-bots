@@ -1,5 +1,14 @@
+import type { BlueMarketId } from '@morpho-org/morpho-sdk/types';
+
+import { UnsupportedBlueMarketIrmError } from '@morpho-org/morpho-sdk/errors';
 import { NamedRpcSourceConfigError, SignerAccountError } from '@repo/kit';
-import { ContractFunctionZeroDataError, HttpRequestError, UserRejectedRequestError } from 'viem';
+import {
+  ContractFunctionZeroDataError,
+  HttpRequestError,
+  UserRejectedRequestError,
+  zeroAddress,
+  zeroHash,
+} from 'viem';
 import { describe, expect, test } from 'vitest';
 
 import {
@@ -51,6 +60,9 @@ describe('operatorErrorName', () => {
     expect(operatorErrorName(new ReferenceAdapterError('latest-block'))).toBe(
       'ReferenceAdapterError',
     );
+    expect(
+      operatorErrorName(new UnsupportedBlueMarketIrmError(zeroHash as BlueMarketId, zeroAddress)),
+    ).toBe('UnsupportedMarketIrmError');
   });
 
   test('keeps stable viem provider and contract-read classifications', () => {

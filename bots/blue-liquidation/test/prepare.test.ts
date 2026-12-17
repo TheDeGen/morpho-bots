@@ -7,7 +7,7 @@ import { leaves, LEAK_URL, recordLogs, SECRET } from '@repo/kit/testing';
 import { describe, expect, it } from 'vitest';
 
 import type { PrepareDeps, QuotedPosition } from '../src/prepare';
-import type { LensOut } from '../src/state/lens.sol';
+import type { LensOut } from '../src/state/lens';
 
 import { sizePosition } from '../src/liquidation';
 import { createPositionPreparer, preparePosition } from '../src/prepare';

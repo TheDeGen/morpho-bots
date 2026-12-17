@@ -278,7 +278,7 @@ describe('quoterSteps', () => {
 });
 
 describe('fundingSteps', () => {
-  const blue = getChainAddress(CHAIN, 'morpho');
+  const blue = getChainAddress(CHAIN, 'blue');
   const callback: Address = '0x9999999999999999999999999999999999999999';
   const blueMarket = {
     loanToken: market.loanToken,

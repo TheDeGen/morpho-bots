@@ -26,7 +26,8 @@
  */
 import type { Hex, PublicClient, WalletClient } from 'viem';
 
-import { Executor } from '@repo/contracts';
+import { withLenses } from '@morpho-org/viem-dlc/solidity';
+import { Executor, singleton } from '@repo/contracts';
 import { MidnightAbi } from '@repo/contracts';
 import { base, createDeploylessClient, createLogger, rpcEndpoints } from '@repo/kit';
 import { delay as sleep, lensKey } from '@repo/utils';
@@ -46,14 +47,15 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { createNonceManager, jsonRpc } from 'viem/nonce';
 
 import type { Market } from '../src/execution/encode-call';
-import type { LensOut } from '../src/state/lens.sol';
+import type { LensOut } from '../src/state/positions';
 import type { Offer } from './seed/offers';
 
+import { lenses } from '../generated/lenses.js';
 import { BPS, ORACLE_PRICE_SCALE, WAD } from '../src/constants';
 import { createListedMarketFilter } from '../src/discovery/markets';
 import { mulDivDown, mulDivUp } from '../src/sizing/math';
 import { maxSeizeForCap } from '../src/sizing/plan';
-import { readMidnightLiquidationLens } from '../src/state/lens.sol';
+import { fetchMidnightPositions } from '../src/state/positions';
 import { ORACLE_ABI } from './seed/abis';
 import { encodeRatifierData, hashOffer, isLeaf, signOfferTree, toId } from './seed/offers';
 import { priceToTick, tickToPrice } from './seed/price-tick';
@@ -206,7 +208,7 @@ async function main() {
   const deploylessClient = createDeploylessClient({
     chain: base,
     endpoints: rpcEndpoints(base, rpcUrl),
-  });
+  }).extend(withLenses(lenses));
   const lender = privateKeyToAccount(keyLender, {
     nonceManager: createNonceManager({ source: jsonRpc() }),
   });
@@ -421,9 +423,9 @@ async function main() {
     args: [lender.address, ECRECOVER_RATIFIER],
   });
 
-  const executor = getAddress(Executor.with().address);
+  const executor = getAddress(singleton(Executor).address);
   const pairs = [{ id: args.market, borrower: borrower.address, caller: executor }];
-  const before = (await readMidnightLiquidationLens(deploylessClient, MIDNIGHT, { pairs })).get(
+  const before = (await fetchMidnightPositions(deploylessClient, MIDNIGHT, { pairs })).get(
     lensKey(args.market, borrower.address),
   );
   if (before && (before.hasDebt || before.collaterals.length > 0)) {
@@ -540,7 +542,7 @@ async function main() {
   let out: LensOut | undefined;
   for (let attempt = 0; attempt < SIMULATE_RETRIES; attempt++) {
     if (attempt > 0) await sleep(RETRY_DELAY_MS);
-    out = (await readMidnightLiquidationLens(deploylessClient, MIDNIGHT, { pairs })).get(
+    out = (await fetchMidnightPositions(deploylessClient, MIDNIGHT, { pairs })).get(
       lensKey(args.market, borrower.address),
     );
     if (out?.hasDebt) break;

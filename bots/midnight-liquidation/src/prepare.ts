@@ -8,7 +8,7 @@ import { formatUnits, getAddress } from 'viem';
 import type { Market } from './execution/encode-call';
 import type { PositionReading, Pricing, Readings, Sizing, SizingOptions } from './liquidation';
 import type { LiquidationPlan } from './sizing/plan';
-import type { LensOut } from './state/lens.sol';
+import type { LensOut } from './state/positions';
 import type { TickStats } from './stats';
 
 import { MAX_PRESELECTED_CANDIDATES_PER_POSITION } from './constants';
@@ -155,11 +155,11 @@ export const preparePosition = async (
     reason,
     backoff,
   });
-  const sizing = sizePosition(request.input, deps.sizing);
-  const { plans } = sizing;
-  if (plans.length === 0) return decline('no_plan', false);
-
   const now = deps.now();
+  const sizing = sizePosition(request.input, deps.sizing, { prices: pricing.prices, now });
+  const { plans } = sizing;
+  if (plans.length === 0) return decline(noPlanReason(sizing, deps.stats), false);
+
   const expired = {
     prices: expiredIn(pricing.prices, now),
     routes: expiredIn(pricing.routes, now),
@@ -255,6 +255,13 @@ export const preparePosition = async (
   }
   if (retry) return decline('unprofitable', false);
   return backoff ? decline(backoff, true) : decline(skipped, false);
+};
+
+const noPlanReason = (sizing: Sizing, stats: TickStats) => {
+  const noSurplus = sizing.skips.filter(({ reason }) => reason === 'no_surplus').length;
+  if (!noSurplus) return 'no_plan';
+  stats.add({ noSurplus });
+  return 'no_surplus';
 };
 
 /**

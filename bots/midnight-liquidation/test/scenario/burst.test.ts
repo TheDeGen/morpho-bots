@@ -10,7 +10,17 @@ import type { Position } from './bot';
 
 import { MAX_PRESELECTED_CANDIDATES_PER_POSITION } from '../../src/constants';
 import { MAX_PLAN_CANDIDATES_PER_POSITION } from '../../src/sizing/plan';
-import { borrowerAt, collateralAt, EXECUTOR, LOAN, positionKey, startBot } from './bot';
+import {
+  borrowerAt,
+  collateralAt,
+  EXECUTOR,
+  LOAN,
+  positionKey,
+  PRICES,
+  startBot,
+  testSettings,
+  unhealthy,
+} from './bot';
 
 type Bot = Awaited<ReturnType<typeof startBot>>;
 
@@ -74,6 +84,41 @@ const BASE_BLOCK_MS = 2_000;
 
 const report = (name: string, fields: Record<string, unknown>) =>
   process.stdout.write(`${JSON.stringify({ [name]: fields })}\n`);
+
+it('stops filtering dust at price expiry between clock ticks, without a new block or quote', async () => {
+  const settings = testSettings();
+  const bot = await started({
+    settings: { ...settings, markets: { ...settings.markets, refreshMs: 1_000 } },
+    pricesRefreshMs: 1_000,
+    pricesValidMs: 500,
+    prices: { ...PRICES, [LOAN]: { priceE8: 5_000n, decimals: 18 } },
+    routeCostBps: () => 10,
+  });
+  await advanceUntil(
+    () => bot.runner.read(bot.nodes.prices)?.keys[LOAN]?.status === 'present',
+    'loan price',
+    { limitMs: 2_000 },
+  );
+  const position = unhealthy(0, 1);
+  const key = keyOf(position);
+  bot.alive.set(key, position);
+  bot.chain.mine(false);
+  const sizing = () => {
+    const record = bot.runner.read(bot.nodes.sizing)?.keys[key];
+    return record?.status === 'present' ? record.value : undefined;
+  };
+  await advanceUntil(() => sizing()?.skips[0]?.reason === 'below_swap_floor', 'dust skip', {
+    limitMs: 200,
+  });
+  expect(bot.world.routeResolves).toBe(0);
+  const block = sizing()?.block;
+  await vi.advanceTimersByTimeAsync(500);
+  expect(sizing()?.block).toBe(block);
+  expect(sizing()?.plans).toHaveLength(1);
+  const candidate = bot.runner.read(bot.nodes.candidates)?.keys[key];
+  expect(candidate?.status === 'present' && candidate.value.bid < 0n).toBe(true);
+  expect(bot.world.quotes).toBe(0);
+});
 
 describe('a maturity burst on the reconciler', () => {
   const MARKETS = 100;

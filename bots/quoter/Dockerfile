@@ -6,7 +6,7 @@
 # the bot; the runtime stage starts from a fresh base and receives nothing but the bot's
 # self-contained bundle. The image publishes publicly on release (morphoorg/quoter), so no other
 # bot's code, no workspace source, and no package manager may ship in the final stage.
-FROM node:24.23.0-slim AS build
+FROM node:24.24.0-slim AS build
 ENV HOME=/home/node
 
 # Bun is the package manager of the build stage only, copied from its pinned official image.
@@ -19,11 +19,9 @@ USER node
 WORKDIR /repo
 
 # Manifests first, so the install layer is cached. package.json holds the workspaces, catalog,
-# overrides, patchedDependencies and trustedDependencies; bunfig.toml the install settings.
+# overrides and trustedDependencies; bunfig.toml the install settings.
 COPY --chown=node:node package.json bunfig.toml bun.lock ./
 COPY --chown=node:node .github/actions/setup/check-install.mjs ./.github/actions/setup/
-# `package.json` declares patchedDependencies, so the install fails without these.
-COPY --chown=node:node patches ./patches
 
 # All workspace manifests and sources are needed to resolve links and build the bot bundle.
 COPY --chown=node:node packages ./packages
@@ -43,7 +41,7 @@ RUN bun run --filter @repo/contracts build && bun run --filter @morpho-org/quote
 # bundle: true), so no node_modules ships; the bot's package.json rides along only so node treats
 # the bundle's .js as ESM ("type": "module"). Files stay root-owned and read-only to the runtime
 # user.
-FROM node:24.23.0-slim
+FROM node:24.24.0-slim
 ENV HOME=/home/node
 ENV XDG_STATE_HOME=/state
 

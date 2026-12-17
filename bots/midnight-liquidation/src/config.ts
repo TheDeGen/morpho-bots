@@ -2,7 +2,7 @@ import type { KernelSettings, LogLevel, RpcEndpoints } from '@repo/kit';
 import type { Venue } from '@repo/swaps';
 import type { Address, Chain, Hex } from 'viem';
 
-import { Executor } from '@repo/contracts';
+import { Executor, singleton } from '@repo/contracts';
 import {
   base,
   blocksFor,
@@ -98,8 +98,9 @@ const defaultsFor = (
   ...rest,
 });
 
-// Mainnet and Base share bytecode, not their Midnight address. The soltag lens needs its baked-in
-// CREATE2 factory deployed on each chain. Startup checks the configured contracts.
+// Mainnet and Base share bytecode, not their Midnight address. The lens is created through the
+// deterministic deployment proxy inside every read. Startup checks the proxy and the configured
+// contracts.
 const CHAIN_MAP: Record<number, ChainConfig> = {
   [base.id]: {
     chain: base,
@@ -470,7 +471,7 @@ export function loadConfig(
     throw new InvalidConfigError('LIQUIDATOR_PRIVATE_KEY must be a 0x-prefixed 32-byte hex string');
   }
 
-  // The lens and deploy script share soltag's derived CREATE2 address. Supply
+  // The lens and deploy script share the Executor's singleton CREATE2 address. Supply
   // `EXECUTOOOR_ADDRESS` only to use a different deployment.
   const executooorOverride = env.EXECUTOOOR_ADDRESS?.trim();
   if (executooorOverride && !isAddress(executooorOverride, { strict: false })) {
@@ -480,7 +481,7 @@ export function loadConfig(
   }
   const executooorAddress = executooorOverride
     ? getAddress(executooorOverride)
-    : getAddress(Executor.with().address);
+    : getAddress(singleton(Executor).address);
 
   const logLevel = env.LOG_LEVEL?.trim() || 'info';
   if (!isLogLevel(logLevel)) {

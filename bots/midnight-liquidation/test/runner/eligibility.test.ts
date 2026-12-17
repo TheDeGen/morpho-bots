@@ -1,7 +1,7 @@
 import { getAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
 
-import type { LensOut } from '../../src/state/lens.sol';
+import type { LensOut } from '../../src/state/positions';
 
 import { isLiquidatable, planInputFromLens } from '../../src/runner/eligibility';
 

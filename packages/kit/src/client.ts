@@ -1,4 +1,3 @@
-import type { BatchLensTransportType } from '@repo/utils';
 import type { Address, Chain, Client, Transport } from 'viem';
 
 import { chainFacts } from '@morpho-org/viem-dlc/chains';
@@ -41,7 +40,7 @@ export function createDeploylessClient(options: {
   endpoints: RpcEndpoints;
   timeoutMs?: number | undefined;
   env?: Record<string, string | undefined>;
-}): Client<Transport<BatchLensTransportType>> {
+}): Client<Transport<'viem-dlc-deployless'>> {
   const { chain, endpoints } = options;
   if (chainFacts(chain) === undefined) {
     throw new Error(`RPC chain ${chain.id} is missing viem-dlc chain facts`);

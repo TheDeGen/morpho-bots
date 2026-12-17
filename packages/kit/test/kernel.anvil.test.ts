@@ -15,7 +15,15 @@ import type { Hex } from 'viem';
 import { startKernel } from '@repo/kernel/testing';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { createTestClient, http, parseGwei, parseTransaction, publicActions } from 'viem';
+import {
+  createTestClient,
+  fromRlp,
+  http,
+  parseGwei,
+  parseTransaction,
+  publicActions,
+  slice,
+} from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { foundry } from 'viem/chains';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -47,7 +55,7 @@ const client = createTestClient({ chain: foundry, mode: 'anvil', transport: http
   publicActions,
 );
 
-const kernelFor = (key: Hex) => {
+const kernelFor = (key: Hex, maxPriorityFeePerGasWei?: bigint) => {
   const account = privateKeyToAccount(key);
   const signer = createAccountSigner({
     account,
@@ -73,6 +81,7 @@ const kernelFor = (key: Hex) => {
     client,
     signer,
     maxFeePerGasWei: MAX_FEE,
+    maxPriorityFeePerGasWei,
     maxGasLimit: 100_000n,
     materialize: () => Promise.reject(new Error('nothing to materialize')),
   });
@@ -192,6 +201,15 @@ describe.skipIf(!hasAnvil)(
       const { effects } = kernelFor(KEYS[4]!);
       const first = await signTx(effects, bid(0), guard(true));
       expect(parseTransaction(first.raw as Hex).maxPriorityFeePerGas).toBe(1n);
+    });
+
+    it('signs a first bid with a zero tip when the priority cap is zero', async () => {
+      const { effects } = kernelFor(KEYS[4]!, 0n);
+      const first = await signTx(effects, bid(0), guard(true));
+      const raw = first.raw as Hex;
+      expect(parseTransaction(raw).type).toBe('eip1559');
+      // The third EIP-1559 field is the priority fee; RLP encodes integer zero as an empty string.
+      expect(fromRlp(slice(raw, 1))[2]).toBe('0x');
     });
 
     it('outbids its own candidate on a replacement, within the spend ceiling', async () => {

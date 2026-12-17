@@ -308,8 +308,10 @@ const isTransientFailedCheck = (check: SetupCheck) => {
     const referenceMatches =
       check.observed.referenceConnected === undefined ||
       check.observed.referenceConnected === configured;
-    const deploymentMatches =
-      check.observed.midnightCode === undefined || check.observed.midnightCode === 'deployed';
+    const deploymentMatches = [
+      check.observed.midnightCode,
+      check.observed.deploymentProxyCode,
+    ].every((code) => code === undefined || code === 'deployed');
     return (
       configuredMatches &&
       connectedMatches &&
@@ -384,8 +386,12 @@ const bookProblems = (requestedId: Hex, book: BookSetup, config: SetupCheckConfi
   return { id: requestedId, reasons };
 };
 
+const codeStatus = (code: Captured<Hex | undefined>) =>
+  code.ok ? (code.value !== undefined && code.value !== '0x' ? 'deployed' : 'missing') : undefined;
+
 /**
- * Evaluates chain identity and Midnight deployment bytecode without performing writes.
+ * Evaluates chain identity, Midnight deployment bytecode, and the deterministic deployment proxy
+ * every market lens read is created through, without performing writes.
  * @param config - Validated setup requirements.
  * @param chainId - Captured connected-chain response.
  * @returns The normalized chain setup check.
@@ -397,23 +403,34 @@ export const chainCheck = (
   chainId: Captured<number>,
   {
     midnightCode,
+    deploymentProxyCode,
     referenceChainId,
-  }: { midnightCode: Captured<Hex | undefined>; referenceChainId?: Captured<number> },
+  }: {
+    midnightCode: Captured<Hex | undefined>;
+    deploymentProxyCode: Captured<Hex | undefined>;
+    referenceChainId?: Captured<number>;
+  },
 ) => {
-  const required = { chainId: config.chainId, midnightCode: 'deployed' };
-  const deployed = midnightCode.ok
-    ? midnightCode.value !== undefined && midnightCode.value !== '0x'
-    : undefined;
-  const errors = [
-    ...(!chainId.ok ? [chainId.error] : []),
-    ...(referenceChainId !== undefined && !referenceChainId.ok ? [referenceChainId.error] : []),
-    ...(!midnightCode.ok ? [midnightCode.error] : []),
-  ];
+  const required = {
+    chainId: config.chainId,
+    midnightCode: 'deployed',
+    deploymentProxyCode: 'deployed',
+  };
+  const codes = {
+    midnightCode: codeStatus(midnightCode),
+    deploymentProxyCode: codeStatus(deploymentProxyCode),
+  };
+  const errors = [chainId, referenceChainId, midnightCode, deploymentProxyCode].flatMap((read) =>
+    read === undefined || read.ok ? [] : [read.error],
+  );
   const observed = {
     configured: config.chainId,
     ...(chainId.ok ? { connected: chainId.value } : {}),
     ...(referenceChainId?.ok ? { referenceConnected: referenceChainId.value } : {}),
-    ...(deployed === undefined ? {} : { midnightCode: deployed ? 'deployed' : 'missing' }),
+    ...(codes.midnightCode === undefined ? {} : { midnightCode: codes.midnightCode }),
+    ...(codes.deploymentProxyCode === undefined
+      ? {}
+      : { deploymentProxyCode: codes.deploymentProxyCode }),
     ...(errors.length === 0 ? {} : { errors }),
   };
   const ready =
@@ -423,7 +440,8 @@ export const chainCheck = (
     chainId.value === config.chainId &&
     (referenceChainId === undefined ||
       (referenceChainId.ok && referenceChainId.value === config.chainId)) &&
-    deployed === true;
+    codes.midnightCode === 'deployed' &&
+    codes.deploymentProxyCode === 'deployed';
   return setupResult('chain', ready, { observed, required });
 };
 

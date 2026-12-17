@@ -32,6 +32,7 @@ const settingsSchema = z.strictObject({
   morpho: checksummed,
   kernel: z.strictObject({
     maxFeePerGasWei: wei,
+    maxPriorityFeePerGasWei: z.bigint().nonnegative().optional(),
     maxSpendWei: wei,
     maxGasLimit: wei,
     finality: z.union([
@@ -84,13 +85,21 @@ export const liquidatorSettings = (
   run: Readonly<{ account: Address; runId: string }>,
 ) => {
   const { maxFeePerGasWei, maxSpendWei, maxGasLimit, finality, enrollment } = config.kernel;
+  const { maxPriorityFeePerGasWei } = config.kernel;
   return parseLiquidatorSettings({
     runId: run.runId,
     chainId: config.chainId,
     account: run.account,
     executor: config.executooorAddress,
     morpho: config.morpho,
-    kernel: { maxFeePerGasWei, maxSpendWei, maxGasLimit, finality, enrollment },
+    kernel: {
+      maxFeePerGasWei,
+      ...(maxPriorityFeePerGasWei !== undefined && { maxPriorityFeePerGasWei }),
+      maxSpendWei,
+      maxGasLimit,
+      finality,
+      enrollment,
+    },
     worldValidMs: config.worldValidMs,
     quotes: { validForMs: QUOTE_VALID_MS, retryMs: QUOTE_RETRY_MS },
     venue: {

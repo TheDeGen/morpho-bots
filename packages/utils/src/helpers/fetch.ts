@@ -1,7 +1,10 @@
 import type { Result } from '../types/index';
 
+import { RequestAbortedError } from '../errors';
 import { ensureError } from './error.utils';
 import { tryCatch } from './tryCatch';
+
+export { RequestAbortedError } from '../errors';
 
 /** Exponential backoff (ms) for retry attempt `n` (0-indexed): 200·2ⁿ → 200, 400, 800, … */
 export function backoffMs(attempt: number): number {
@@ -54,6 +57,18 @@ const MAX_REQUEST_RETRIES = 3;
  */
 export type ApiResult<T> = { data?: T; response: Response };
 
+/** Stops waiting once `signal` aborts. The sleep stays observed, so it never rejects unhandled. */
+function sleepUntilAborted(sleep: () => Promise<void>, signal: AbortSignal) {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    const stop = () => resolve();
+    signal.addEventListener('abort', stop, { once: true });
+    sleep()
+      .then(resolve, (error: unknown) => (signal.aborted ? resolve() : reject(ensureError(error))))
+      .finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
 /**
  * Runs one HTTP request under a small self-contained retry policy: 429/5xx/network-error retries up
  * to {@link MAX_REQUEST_RETRIES} times, honoring a `Retry-After` no longer than `maxWaitMs` and
@@ -61,6 +76,10 @@ export type ApiResult<T> = { data?: T; response: Response };
  * no hint is sent); a non-retryable failure throws `${label} …`. `tryCatch` catches the network/abort
  * throw, while a resolved HTTP error surfaces via `response.status`. Returns the parsed body once a
  * 2xx/3xx response with a non-empty body arrives. `sleep` is injected for tests.
+ *
+ * An aborted `signal` ends the loop with a {@link RequestAbortedError}: nothing starts after it and
+ * a retry wait is abandoned. It does not cancel an attempt in flight, so `request` must take the
+ * same signal to be cancelled too.
  *
  * NOTE: every throw from `request` is treated as a retryable network failure — parse or validate
  * response bodies AFTER this loop, not inside the callback, or request-level rejections will be
@@ -73,15 +92,21 @@ export async function fetchWithRetry<T>(
     sleep: (ms: number) => Promise<void>;
     maxWaitMs: number;
     maxRetries?: number;
+    signal?: AbortSignal;
   },
 ): Promise<T> {
   const maxRetries = deps.maxRetries ?? MAX_REQUEST_RETRIES;
+  const { signal } = deps;
+  const wait = (ms: number) =>
+    signal ? sleepUntilAborted(() => deps.sleep(ms), signal) : deps.sleep(ms);
   for (let attempt = 0; ; attempt++) {
+    if (signal?.aborted) throw new RequestAbortedError(deps.label);
     const call = await tryCatch(request());
+    if (signal?.aborted) throw new RequestAbortedError(deps.label);
 
     if (call.error) {
       if (attempt < maxRetries) {
-        await deps.sleep(backoffMs(attempt));
+        await wait(backoffMs(attempt));
         continue;
       }
       throw new Error(`${deps.label} request failed: ${ensureError(call.error).message}`);
@@ -92,7 +117,7 @@ export async function fetchWithRetry<T>(
     if (response.status === 429 || response.status >= 500) {
       const hinted = retryAfterMs(response.headers.get('retry-after'));
       if (attempt < maxRetries && (hinted === undefined || hinted <= deps.maxWaitMs)) {
-        await deps.sleep(hinted ?? backoffMs(attempt));
+        await wait(hinted ?? backoffMs(attempt));
         continue;
       }
       throw new Error(`${deps.label} HTTP ${response.status}`);

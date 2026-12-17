@@ -113,10 +113,33 @@ instead.
 
 ### RPC efficiency
 
-- Batch onchain reads. Use `readDeploylessBatchLens` for entities well-modeled by a Lens contract,
-  and `multicall` otherwise (e.g., one-off heterogeneous reads from unrelated contracts). Prefer
-  `readContract` with explicit block tags for deterministic snapshots over loose calls that pick up
-  whatever the provider last saw.
+- Batch onchain reads. Use a per-item lens for entities well-modeled by one, and `multicall`
+  otherwise (e.g., one-off heterogeneous reads from unrelated contracts). Prefer reads pinned to a
+  block for deterministic snapshots over loose calls that pick up whatever the provider last saw.
+- **Lenses go through viem-dlc's `deployless` transport.** The
+  [viem-dlc README](https://github.com/morpho-org/viem-dlc#solidity-lenses) covers the mechanics.
+  - Write each lens as an exported top-level `view(…)` in the module that calls it. When nothing
+    outside that module uses the export, give its file a knip `ignoreIssues` `["exports"]` entry:
+    the lens build reads it, which knip can't see. Reuse
+    `@repo/contracts`' Solidity through package-specifier `contract()` paths. Type each slot with
+    one of those `contract()` values or a canonical ABI from `@repo/contracts` or an installed SDK
+    (such as `blueAbi` from `@morpho-org/blue-sdk-viem`), never a hand-written fragment.
+  - A bot's `generate:lenses` script builds its registry into its gitignored `generated/`; the root
+    `bun run build` and CI's setup run every bot's. The bot attaches it once, on the client it
+    builds, with `withLenses`.
+  - Call a lens once with every item, uniquified where items can repeat, and join the page with
+    `mapLensResults`. Pin a read that a decision rests on with `blockHash` and
+    `requireCanonical: true`.
+  - Decide what a skipped element means. A per-item revert skips that element instead of failing
+    the chunk. `mapLensResults`' default, `onSkipped: 'throw'`, requires every item;
+    `onSkipped: 'omit'` allows a sparse result, where a missing key doesn't prove a revert.
+  - A lens that must return an unreadable input as data, yet still decline on out-of-gas, calls
+    itself: when `msg.sender != address(this)`, it runs `try this.<entry>(input)` and, in the
+    `catch`, re-reverts if `gasleft()` fell below 1/32 of what it forwarded, else returns the
+    invalid row. Per-call `try` guards are not equivalent: they throw on a target with no code or on
+    undecodable returndata, and serve a capped out-of-gas as data.
+  - Never guess a lens's gas model: ship without `batch.gas` and add it as `{ byChain, default }`
+    only from the wide event's `fixed_gas` / `item_gas_avg` / `item_gas_stddev`.
 
 ## TypeScript patterns
 
@@ -156,6 +179,7 @@ distinct port.
 | 8554 | Roller rehearsal fork             |
 | 8555 | Contracts deploy scripts (local)  |
 | 8556 | Quoter callback lend fork         |
+| 8557 | Midnight liquidation lens (local) |
 
 ### Test quality
 
@@ -215,4 +239,5 @@ Avoid these patterns that produce tests that pass but verify nothing useful:
 ## Dependencies
 
 - **A dependency change is verified by a build**, not by typecheck alone: bundle the affected bots,
-  and run `bun run build` where soltag lenses are involved.
+  and run `bun run build` where lenses are involved. It builds `@repo/contracts`, then every bot's
+  lens registry.

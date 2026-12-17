@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fetchWithRetry, parseJsonResponse } from '../../src/helpers/fetch';
+import { fetchWithRetry, parseJsonResponse, RequestAbortedError } from '../../src/helpers/fetch';
 
 function mockResponse(body: string, status = 200): Response {
   return new Response(body, { status });
@@ -96,7 +96,11 @@ describe('fetchWithRetry', () => {
     expect(body).toEqual({ value: 3 });
   });
 
-  it('labels a network-error throw after exhausting retries', async () => {
+  it.each([
+    ['the default', undefined, [200, 400, 800]],
+    ['two', 2, [200, 400]],
+  ])('labels a network-error throw after %s retries', async (_case, maxRetries, backoff) => {
+    const sleeps: number[] = [];
     let attempts = 0;
     await expect(
       fetchWithRetry(
@@ -104,11 +108,11 @@ describe('fetchWithRetry', () => {
           attempts += 1;
           throw new Error('socket hang up');
         },
-        { label: 'liquidation-candidates', sleep: async () => {}, maxWaitMs: 1_000, maxRetries: 2 },
+        { label: 'markets', sleep: async (ms) => void sleeps.push(ms), maxWaitMs: 0, maxRetries },
       ),
-    ).rejects.toThrow('liquidation-candidates request failed: socket hang up');
-    // Initial attempt + maxRetries retries.
-    expect(attempts).toBe(3);
+    ).rejects.toThrow('markets request failed: socket hang up');
+    expect(attempts).toBe(backoff.length + 1);
+    expect(sleeps).toEqual(backoff);
   });
 
   it('labels a persistent 5xx after exhausting retries', async () => {
@@ -199,5 +203,118 @@ describe('fetchWithRetry', () => {
     );
     expect(body).toEqual({ value: 5 });
     expect(sleeps).toEqual([200, 400, 800]);
+  });
+
+  it('starts no attempt once its signal has aborted', async () => {
+    let attempts = 0;
+    await expect(
+      fetchWithRetry(
+        async () => {
+          attempts += 1;
+          return ok({ value: 1 });
+        },
+        { label: 'markets', sleep: async () => {}, maxWaitMs: 0, signal: AbortSignal.abort() },
+      ),
+    ).rejects.toThrow('markets aborted');
+    expect(attempts).toBe(0);
+  });
+
+  it.each([
+    ['a Retry-After wait', () => ok({}, 429, { 'retry-after': '60' })],
+    [
+      'a backoff wait',
+      () => {
+        throw new Error('socket closed');
+      },
+    ],
+  ])('abandons %s when its signal aborts, and retries nothing', async (_wait, respond) => {
+    const controller = new AbortController();
+    let attempts = 0;
+    const fetched = fetchWithRetry(
+      async () => {
+        attempts += 1;
+        return respond();
+      },
+      {
+        label: 'markets',
+        sleep: () => {
+          queueMicrotask(() => controller.abort());
+          return new Promise<void>(() => {});
+        },
+        maxWaitMs: 60_000,
+        signal: controller.signal,
+      },
+    );
+    await expect(fetched).rejects.toThrow('markets aborted');
+    expect(attempts).toBe(1);
+  });
+
+  it.each([
+    ['resolved', () => ok({ value: 1 })],
+    [
+      'rejected',
+      () => {
+        throw new Error('socket closed');
+      },
+    ],
+  ])('throws the abort for an attempt that %s after its signal aborted', async (_case, respond) => {
+    const controller = new AbortController();
+    const sleeps: number[] = [];
+    await expect(
+      fetchWithRetry(
+        async () => {
+          controller.abort();
+          return respond();
+        },
+        {
+          label: 'markets',
+          sleep: async (ms) => void sleeps.push(ms),
+          maxWaitMs: 0,
+          maxRetries: 0,
+          signal: controller.signal,
+        },
+      ),
+    ).rejects.toBeInstanceOf(RequestAbortedError);
+    expect(sleeps).toEqual([]);
+  });
+
+  it.each(['before', 'after'] as const)(
+    'observes a sleep that rejects %s its signal aborts',
+    async (order) => {
+      const unhandled: unknown[] = [];
+      const record = (reason: unknown) => unhandled.push(reason);
+      process.on('unhandledRejection', record);
+      const controller = new AbortController();
+      const sleeping = Promise.withResolvers<void>();
+      const fetched = fetchWithRetry(() => Promise.resolve(ok({}, 503)), {
+        label: 'markets',
+        sleep: () => sleeping.promise,
+        maxWaitMs: 0,
+        signal: controller.signal,
+      });
+      const outcome = fetched.catch((error: unknown) => error);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (order === 'after') controller.abort();
+      sleeping.reject(new Error('timer failed'));
+      if (order === 'before') {
+        expect(await outcome).toEqual(new Error('timer failed'));
+      } else {
+        expect(await outcome).toBeInstanceOf(RequestAbortedError);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      process.off('unhandledRejection', record);
+      expect(unhandled).toEqual([]);
+    },
+  );
+
+  it('fails with the error of a sleep that rejects when it is given no signal', async () => {
+    const timer = new Error('timer failed');
+    await expect(
+      fetchWithRetry(() => Promise.resolve(ok({}, 503)), {
+        label: 'markets',
+        sleep: () => Promise.reject(timer),
+        maxWaitMs: 0,
+      }),
+    ).rejects.toBe(timer);
   });
 });

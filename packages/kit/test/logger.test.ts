@@ -1,4 +1,4 @@
-import { readDeploylessBatchLens } from '@repo/utils';
+import { readLens } from '@morpho-org/viem-dlc/actions';
 import { HttpRequestError, zeroAddress } from 'viem';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -415,18 +415,13 @@ describe('createLogger viem-dlc wide events', () => {
 
       const read = withLogging(
         () =>
-          readDeploylessBatchLens({
-            client,
-            parameters: {
-              abi: PRICE_OF,
-              address: zeroAddress,
-              factory: zeroAddress,
-              factoryData: '0x',
-              functionName: 'priceOf',
-              args: [zeroAddress],
-            },
-            key: (oracle) => oracle,
-            value: (_oracle, price) => price,
+          readLens(client, {
+            abi: PRICE_OF,
+            address: zeroAddress,
+            factory: zeroAddress,
+            factoryData: '0x',
+            functionName: 'priceOf',
+            args: [zeroAddress],
           }),
         { logger: logger.layer, lens: 'prices' },
       );

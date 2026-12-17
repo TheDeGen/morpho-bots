@@ -115,6 +115,20 @@ describe('a workflow across stages', () => {
     expect(replaced.state.plans.q).toMatchObject({ notAfter: 500, validUntil: 500 });
   });
 
+  it('compensates when a reorg orphans the publication evidence and its predecessor while it simulates', () => {
+    const { h, at } = ratified();
+    h.advance('q', { evidence: [desired(h)], observations: [seen()] });
+    expect(h.state.plans.q?.phase).toBe('simulate');
+    expect(h.state.plans.q?.terms).toBeUndefined();
+    h.reorg(at - 1);
+    h.head();
+    expect(latched(h.state)).toBe(false);
+    h.simulate();
+    expect(h.notices('q')).toEqual(['admitted', 'advanced', 'compensating']);
+    expect(h.lastReason('q')).toBe(`evidence ${FACT} read on an orphaned block`);
+    expect(h.entry(G1)).toMatchObject({ state: 'exposed', compensate: true });
+  });
+
   it('stalls a stage whose evidence names no basis', () => {
     const { h } = ratified();
     h.advance('q', { evidence: [{ id: FACT, version: 'T' } as Fact], observations: [seen()] });

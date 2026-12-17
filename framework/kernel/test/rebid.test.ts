@@ -13,6 +13,8 @@ import {
   offer,
   publish,
   setterPlan,
+  signatureOf,
+  signTree,
   T,
   tree,
   txHash,
@@ -305,6 +307,31 @@ describe('a stuck accepted step is re-bid through its own path', () => {
     expect(h.lastReason('c')).toBe('neutralizes a commitment the kernel does not own');
     expect(h.broadcastsTo('setConsumed')).toHaveLength(1);
   });
+
+  it.each(['simulate', 'await-slot', 'sign'] as const)(
+    'waits in include, committing nothing, when the kernel latches while it is in %s',
+    (phase) => {
+      const h = new Harness();
+      h.finalizedLag = 20;
+      h.start();
+      liquidate(h, 'landed');
+      h.drive('timeout');
+      h.head();
+      h.mine(h.candidate('0xexec').hash);
+      const landedAt = h.block;
+      liquidate(h);
+      h.drive();
+      h.stall();
+      toPhase(h, 'liq', phase);
+      expect(latched(h.state)).toBe(false);
+      h.reorg(landedAt - 1);
+      expect(latched(h.state)).toBe(true);
+      h.drive();
+      expect(h.state.plans.liq).toMatchObject({ status: 'executing', phase: 'include' });
+      expect(h.notices('liq')).toEqual(['admitted']);
+      expect(h.state.nonces[1]?.candidates).toHaveLength(1);
+    },
+  );
 
   it('a creator re-bid wins and creates its commitment', () => {
     const h = new Harness().start();
@@ -685,6 +712,29 @@ describe('a step bids only after its earlier transactions executed', () => {
     h.simulate();
     expect(h.state.plans.two).toMatchObject({ phase: 'ready', sim: { block: includedAt } });
     expect(signsAt(h, nonce)).toHaveLength(1);
+  });
+
+  it('takes a typed signature while a reorg undoes the transaction before it, since signing bids nothing', () => {
+    const h = new Harness().start();
+    const t = tree(offer('g1', 300n));
+    h.send({
+      type: 'Submit',
+      plan: {
+        intentId: 'q',
+        steps: [liquidationPlan('x').steps[0]!, { kind: 'sign', payload: signTree(t), witness: t }],
+        notAfter: 1_000_000,
+        basisBlock: 0,
+      },
+    });
+    h.drive();
+    h.head();
+    h.mine(h.candidate('0xexec').hash);
+    const includedAt = h.block;
+    h.advance('q');
+    expect(h.state.plans.q?.phase).toBe('sign');
+    h.reorg(includedAt - 1);
+    h.sign();
+    expect(h.state.plans.q?.signatures).toEqual([signatureOf(signTree(t))]);
   });
 
   it('waits on a predecessor a reorg reverted, keeping its record, and is cancelled at its deadline', () => {

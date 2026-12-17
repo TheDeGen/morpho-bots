@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Market } from '../src/execution/encode-call';
 import type { LiquidationPlan } from '../src/sizing/plan';
-import type { LensOut } from '../src/state/lens.sol';
+import type { LensOut } from '../src/state/positions';
 
 import { ORACLE_PRICE_SCALE, WAD } from '../src/constants';
 import { composeQuoting } from '../src/quotes';

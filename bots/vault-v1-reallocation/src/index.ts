@@ -3,6 +3,7 @@ import type { JournalRunCap, Logger } from '@repo/kit';
 import type { Address } from 'viem';
 
 import { MetaMorphoAction, metaMorphoAbi } from '@morpho-org/blue-sdk-viem';
+import { DETERMINISTIC_DEPLOYMENT_PROXY, withLenses } from '@morpho-org/viem-dlc/solidity';
 import { runIdAt } from '@repo/controller';
 import {
   assertContractDeployed,
@@ -22,6 +23,7 @@ import { join } from 'node:path';
 import { isAddressEqual } from 'viem';
 import { getBalance, readContract } from 'viem/actions';
 
+import { lenses } from '../generated/lenses.js';
 import { loadConfig } from './config';
 import { InvalidConfigError, InvalidVaultError } from './errors';
 import { reallocatorAccount, reallocatorKernel } from './kernel';
@@ -86,6 +88,11 @@ async function main() {
   const client = createDeploylessClient({
     chain: config.chain,
     endpoints: config.endpoints,
+  }).extend(withLenses(lenses));
+
+  await assertContractDeployed(client, DETERMINISTIC_DEPLOYMENT_PROXY, {
+    label: 'deterministic deployment proxy',
+    hint: 'the vault lens is created through it inside every read',
   });
 
   const isAllocator = (vault: Address) =>
