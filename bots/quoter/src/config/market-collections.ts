@@ -18,6 +18,7 @@ import {
   highestReachableMaturityPremiumBps,
 } from '../domain/maturity-premium';
 import { validateBootstrapConfig } from '../domain/position-bootstrap';
+import { COMPETITIVE_EXPOSURE_LIMIT } from '../domain/target-rate';
 import {
   BootstrapConfigurationError,
   LadderConfigurationError,
@@ -119,6 +120,7 @@ const LADDER_MARKET_FIELDS = [
   'movementToleranceBps',
   'minimumRateBps',
   'maximumRateBps',
+  'minimumEquityAssets',
   'inventorySkew',
   'debt',
   'sellOnlyFrom',
@@ -162,6 +164,27 @@ const integerBigInt = (value: unknown, field: string, signed: boolean) => {
     throw new ConfigValidationError(field, 'invalid-integer', `${field} must be an integer`);
   }
   return BigInt(value);
+};
+
+const REQUOTE_SECONDS = { least: 900, most: 86_400 };
+
+const competitiveValue = (
+  targetRate: Record<string, unknown>,
+  field: string,
+): TargetRateStrategyConfig => {
+  if (Object.keys(targetRate).some((key) => key !== 'strategy' && key !== 'requoteSeconds')) {
+    throw new ConfigValidationError(field, 'unknown-key', `${field} contains an unsupported key`);
+  }
+  const requoteField = `${field}.requoteSeconds`;
+  const requoteSeconds = Number(integerBigInt(targetRate.requoteSeconds, requoteField, false));
+  if (requoteSeconds < REQUOTE_SECONDS.least || requoteSeconds > REQUOTE_SECONDS.most) {
+    throw new ConfigValidationError(
+      requoteField,
+      'out-of-range',
+      `${requoteField} must be between ${REQUOTE_SECONDS.least} and ${REQUOTE_SECONDS.most}`,
+    );
+  }
+  return { strategy: 'competitive', requoteSeconds };
 };
 
 const targetRateStrategyValue = (value: unknown, field: string): TargetRateStrategyConfig => {
@@ -210,6 +233,17 @@ const targetRateStrategyValue = (value: unknown, field: string): TargetRateStrat
     );
   }
   return { strategy: 'hardcoded', hardcodedRateBps };
+};
+
+/** A ladder's target rate, which may also be `competitive`; a bootstrap's may not. */
+const ladderTargetRateValue = (value: unknown, field: string): TargetRateStrategyConfig => {
+  const isCompetitive =
+    typeof value === 'object' &&
+    value !== null &&
+    (value as { strategy?: unknown }).strategy === 'competitive';
+  return isCompetitive
+    ? competitiveValue(plainRecord(value, field), field)
+    : targetRateStrategyValue(value, field);
 };
 
 const maturityPremiumValue = (value: unknown, field: string): MaturityPremiumConfig | undefined => {
@@ -474,6 +508,29 @@ export const bootstrapConfigsValue = (
     );
   }
   return configs;
+};
+
+/** What a `competitive` ladder must hold to, as the field at fault and why. */
+const competitiveIssue = (config: LadderConfig): readonly [string, string] | undefined => {
+  if (!config.sharedLendBudget) return ['sharedLendBudget', 'must be true'];
+  if (config.minimumEquityAssets === undefined) return ['minimumEquityAssets', 'is required'];
+  if (config.maximumTotalExposureAssets > COMPETITIVE_EXPOSURE_LIMIT)
+    return ['maximumTotalExposureAssets', `must not exceed ${COMPETITIVE_EXPOSURE_LIMIT}`];
+  if (config.rungCount !== 1) return ['rungCount', 'must be 1'];
+  if (config.quotePremiumBps !== 0n) return ['quotePremiumBps', 'must be 0'];
+  if (config.movementToleranceBps !== 0n) return ['movementToleranceBps', 'must be 0'];
+  if (config.maturityPremium !== undefined) return ['maturityPremium', 'cannot be set'];
+  if (config.inventorySkew !== undefined) return ['inventorySkew', 'cannot be set'];
+  if (config.sellOnlyFrom === undefined) return ['sellOnlyFrom', 'is required'];
+  return undefined;
+};
+
+const assertCompetitive = ({ targetRate, ...config }: TargetRateConfigured<LadderConfig>) => {
+  if (targetRate.strategy !== 'competitive') return;
+  const issue = competitiveIssue(config);
+  if (issue === undefined) return;
+  const [field, reason] = issue;
+  throw new LadderConfigurationError(field, `${reason} with the competitive strategy`);
 };
 
 /** Loop intervals a crossed side waits before replacing again when no cooldown is configured. */
@@ -748,6 +805,7 @@ export const ladderConfigsValue = (
           'targetRate',
           'maturityPremium',
           'bookCrossedCooldownSeconds',
+          'minimumEquityAssets',
           'inventorySkew',
           'debt',
           'sellOnlyFrom',
@@ -797,7 +855,7 @@ export const ladderConfigsValue = (
       }
       const config: TargetRateConfigured<LadderConfig> = {
         marketId,
-        targetRate: targetRateStrategyValue(record.targetRate, `${prefix}.targetRate`),
+        targetRate: ladderTargetRateValue(record.targetRate, `${prefix}.targetRate`),
         quotePremiumBps:
           integerBigInt(required('quotePremiumBps'), `${prefix}.quotePremiumBps`, true) +
           collateralSpreadBps,
@@ -858,6 +916,15 @@ export const ladderConfigsValue = (
           `${prefix}.maximumRateBps`,
           false,
         ),
+        ...(record.minimumEquityAssets === undefined
+          ? {}
+          : {
+              minimumEquityAssets: integerBigInt(
+                record.minimumEquityAssets,
+                `${prefix}.minimumEquityAssets`,
+                false,
+              ),
+            }),
         ...(inventorySkew === undefined ? {} : { inventorySkew }),
         ...(debt === undefined ? {} : { debt }),
         ...(sharedLendBudget ? { sharedLendBudget: true as const } : {}),
@@ -865,6 +932,7 @@ export const ladderConfigsValue = (
       };
       try {
         const valid = validateLadderConfig(config);
+        assertCompetitive(valid);
         if (valid.targetRate.strategy === 'hardcoded') {
           assertLadderShapeAtReference(valid, valid.targetRate.hardcodedRateBps);
         }

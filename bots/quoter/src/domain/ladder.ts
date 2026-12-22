@@ -76,6 +76,8 @@ export type LadderConfig = {
    * {@link SHARED_LEND_BUDGET_FIELDS} for what members agree on.
    */
   sharedLendBudget?: true;
+  /** Raw loan assets the desk must be worth; below it the run halts and withdraws every offer. */
+  minimumEquityAssets?: bigint;
   /**
    * Block timestamp, in seconds, before which every buy expires; the market buys nothing and only
    * resells the credit it holds while {@link isSellOnly}.
@@ -90,6 +92,7 @@ export const SHARED_LEND_BUDGET_FIELDS = [
   'higherRateBudgetAssets',
   'minimumOfferAssets',
   'maximumTotalExposureAssets',
+  'minimumEquityAssets',
 ] as const;
 
 declare const validLadderConfig: unique symbol;
@@ -175,6 +178,9 @@ export type LadderRung = {
   assets: bigint;
 };
 
+/** Rates of the rungs nearest the center, when a reference prices both sides itself. */
+export type LadderSideRates = Readonly<{ lowerRateBps: bigint; higherRateBps: bigint }>;
+
 /** Complete desired lower/higher quote set at one retained or fresh center. */
 export type LadderQuoteSet = {
   marketId: Hex;
@@ -214,6 +220,7 @@ type GenerateLadderParameters = {
   capacities?: LadderMarketState;
   retainedCenterRateBps?: bigint;
   secondsToMaturity?: bigint;
+  sideRates?: LadderSideRates;
 };
 
 const minimum = (values: readonly bigint[]) => values.reduce(bigintMin);
@@ -346,6 +353,11 @@ const assertDebtLimit = (config: LadderConfig) => {
 };
 
 const assertSharedLendBudgetMember = (config: LadderConfig) => {
+  if (config.minimumEquityAssets !== undefined) {
+    positive(config.minimumEquityAssets, 'minimumEquityAssets');
+    if (!config.sharedLendBudget)
+      throw new LadderConfigurationError('minimumEquityAssets', 'requires sharedLendBudget');
+  }
   if (!config.sharedLendBudget) return;
   if (config.groupMode !== 'shared-rung') {
     throw new LadderConfigurationError('groupMode', 'must be shared-rung with sharedLendBudget');
@@ -573,12 +585,6 @@ export const inventorySkewBps = (
     ? 0n
     : resolveInventorySkew(config.inventorySkew, config.stepBps, creditAssets).skewBps;
 
-const higherShapedRateBps = (
-  config: LadderConfig,
-  centerRateBps: bigint,
-  { index, skewBps }: { index: number; skewBps: bigint },
-) => centerRateBps + config.spreadBps / 2n + BigInt(index) * config.stepBps + skewBps;
-
 /**
  * Guardrail counts observed while generating one ladder side.
  * @remarks Aggregates, never per-rung records: a side may hold up to 512 rungs and regenerate every
@@ -636,6 +642,7 @@ export const generateLadderWithDiagnostics = (
     capacities = {},
     retainedCenterRateBps,
     secondsToMaturity,
+    sideRates,
   } = parameters;
   const effectivePremiumBps = effectiveLadderPremiumBps(config, secondsToMaturity);
   const centerRateBps = retainedCenterRateBps ?? referenceRateBps + effectivePremiumBps;
@@ -654,7 +661,8 @@ export const generateLadderWithDiagnostics = (
   ]);
   const lowerAllocations = allocateBudget(lowerBudget, weights, minimumOfferSize);
   const higherAllocations = allocateBudget(higherBudget, weights, minimumOfferSize);
-  const halfSpread = config.spreadBps / 2n;
+  const nearestLowerBps = sideRates?.lowerRateBps ?? centerRateBps - config.spreadBps / 2n;
+  const nearestHigherBps = sideRates?.higherRateBps ?? centerRateBps + config.spreadBps / 2n;
   const rateRange: RateRange = {
     minimumRateBps: config.minimumRateBps,
     maximumRateBps: config.maximumRateBps,
@@ -677,8 +685,8 @@ export const generateLadderWithDiagnostics = (
       if (assets === 0n) return [];
       const shapedRateBps =
         side === 'lower'
-          ? centerRateBps - halfSpread - BigInt(index) * config.stepBps
-          : higherShapedRateBps(config, centerRateBps, { index, skewBps: higherSkewBps });
+          ? nearestLowerBps - BigInt(index) * config.stepBps
+          : nearestHigherBps + BigInt(index) * config.stepBps + higherSkewBps;
       const rateBps =
         side === 'lower'
           ? clearedSellRateBps(shapedRateBps, capacities.bootstrapBuyRateBps)
@@ -745,7 +753,8 @@ export const generateLadderWithDiagnostics = (
  * bootstrap-buy rate; `retainedCenterRateBps` optionally keeps a previously active center
  * inside movement tolerance while still omitting every resulting rung outside the hard range; and
  * `secondsToMaturity` supplies the fresh maturity observation a configured maturity premium
- * requires to raise the center by its resolved duration compensation.
+ * requires to raise the center by its resolved duration compensation. `sideRates` replaces the
+ * center and half the spread with the rates nearest it, for a reference that prices both sides.
  * @returns Exact desired quote set; only the nearest rates are funded when the side cannot support
  * every rung at `minimumOfferAssets` (or `minimumOfferUnits`), and the outermost funded
  * rung receives division remainders.

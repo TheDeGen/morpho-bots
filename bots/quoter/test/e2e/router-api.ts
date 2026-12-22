@@ -50,7 +50,7 @@ export type RouterApiHandle = {
   activeOffers(): Promise<readonly IndexedOffer[]>;
 };
 
-/** The one market a fixture serves, in the Router API's terms. */
+/** A market a fixture serves, in the Router API's terms. */
 type RouterMarket = Readonly<{
   id: Hex;
   chainId: number;
@@ -71,8 +71,9 @@ type RouterMarket = Readonly<{
 /**
  * Starts a Router/Morpho HTTP boundary backed by the real Anvil fork transaction and consumption state.
  * @param rpcUrl - Loopback Anvil JSON-RPC URL.
- * @param options - The block whose successors' mempool payloads it indexes, and the one market it
- * serves; they default to the suite's pinned fork block and {@link MARKET}.
+ * @param options - The block whose successors' mempool payloads it indexes, and the market it
+ * serves, which default to the suite's pinned fork block and {@link MARKET}; and any `others` it
+ * serves too, told apart by maturity.
  * @returns Running HTTP fixture and an active-offer inspection boundary.
  * @remarks The fixture mocks only Router/API transport. Offer payloads must be published to the real
  * Base Midnight mempool contract and consumption is read from the real forked Midnight contract.
@@ -82,8 +83,16 @@ export const startRouterApi = async (
   {
     indexedAfter = BASE_FORK_BLOCK,
     market = { id: MARKET_ID, ...MARKET },
-  }: Readonly<{ indexedAfter?: bigint; market?: RouterMarket }> = {},
+    others = [],
+  }: Readonly<{
+    indexedAfter?: bigint;
+    market?: RouterMarket;
+    others?: readonly RouterMarket[];
+  }> = {},
 ): Promise<RouterApiHandle> => {
+  const markets = [market, ...others];
+  const marketIdOf = (offer: { market: { maturity: bigint } }) =>
+    markets.find(({ maturity }) => BigInt(maturity) === offer.market.maturity)?.id ?? market.id;
   const client = createPublicClient({ chain: base, transport: http(rpcUrl) });
   const mempool = getAddress(getChainAddress(base.id, 'midnightMempool'));
   const indexed = new Map<string, IndexedOffer & { blockNumber: bigint }>();
@@ -175,10 +184,10 @@ export const startRouterApi = async (
       const [, requestedMarketId, side] = takeableMatch;
       const data = (await activeOffers()).flatMap((item) => {
         const offer = OfferUtils.toStruct({ offer: item.offer });
-        if (requestedMarketId !== market.id || offer.buy !== (side === 'bids')) return [];
+        if (requestedMarketId !== marketIdOf(offer) || offer.buy !== (side === 'bids')) return [];
         return [
           {
-            market_id: market.id,
+            market_id: marketIdOf(offer),
             units: String(offer.maxUnits || offer.maxAssets),
             offer: {
               group: offer.group,
@@ -196,37 +205,33 @@ export const startRouterApi = async (
     if (pathname === '/v0/midnight/books') {
       return json({
         cursor: null,
-        data: [
-          {
-            market_id: market.id,
-            id: market.id,
-            chain_id: market.chainId,
-            midnight: market.midnight,
-            loan_token: market.loanToken,
-            collaterals: market.collaterals,
-            maturity: market.maturity,
-            rcf_threshold: market.rcfThreshold,
-            enter_gate: market.enterGate,
-            liquidator_gate: market.liquidatorGate,
-            asks: [],
-            bids: [],
-          },
-        ],
+        data: markets.map((served) => ({
+          market_id: served.id,
+          id: served.id,
+          chain_id: served.chainId,
+          midnight: served.midnight,
+          loan_token: served.loanToken,
+          collaterals: served.collaterals,
+          maturity: served.maturity,
+          rcf_threshold: served.rcfThreshold,
+          enter_gate: served.enterGate,
+          liquidator_gate: served.liquidatorGate,
+          asks: [],
+          bids: [],
+        })),
       });
     }
 
     if (pathname === '/v0/midnight/markets') {
       return json({
         cursor: null,
-        data: [
-          {
-            chain_id: market.chainId,
-            market_id: market.id,
-            listed: true,
-            loan_token: market.loanToken,
-            maturity: market.maturity,
-          },
-        ],
+        data: markets.map((served) => ({
+          chain_id: served.chainId,
+          market_id: served.id,
+          listed: true,
+          loan_token: served.loanToken,
+          maturity: served.maturity,
+        })),
       });
     }
 
@@ -265,9 +270,7 @@ export const startRouterApi = async (
                 0n,
               ),
             ),
-            offers: items.map((item) =>
-              routerOfferDto(market.id, OfferUtils.toStruct({ offer: item.offer })),
-            ),
+            offers: structs.map((offer) => routerOfferDto(marketIdOf(offer), offer)),
           };
         }),
       );

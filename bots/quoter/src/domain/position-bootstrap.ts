@@ -1,5 +1,6 @@
 import type { Hex } from 'viem';
 
+import type { LadderSideRates } from './ladder';
 import type { LendHalt, LossFactorObservation } from './loss-factor';
 import type { MaturityPremiumConfig } from './maturity-premium';
 
@@ -58,6 +59,8 @@ export type BootstrapRate = {
   observationId: string;
   /** Fresh seconds until market maturity, required by maturity-premium configurations. */
   secondsToMaturity?: bigint;
+  /** The rates of a ladder that prices its sides apart; `rateBps` is then their middle. */
+  sideRates?: LadderSideRates;
 };
 
 /**

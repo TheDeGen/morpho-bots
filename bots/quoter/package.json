@@ -28,6 +28,7 @@
     "@repo/contracts": "workspace:*",
     "@repo/controller": "workspace:*",
     "@repo/engine": "workspace:*",
+    "@repo/fixed-income": "workspace:*",
     "@repo/kernel": "workspace:*",
     "@repo/kit": "workspace:*",
     "@repo/offers": "workspace:*",

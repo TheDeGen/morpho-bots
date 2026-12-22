@@ -1,5 +1,6 @@
 import type { Hex } from 'viem';
 
+import type { EquityMember } from '../../domain/desk-equity';
 import type {
   LadderDiagnostics,
   LadderMarketState,
@@ -16,6 +17,7 @@ import type { LadderReading, Read, ReferenceReading } from './readings';
 import type { SharedPrepareRequest } from './shared-ladder-preparation';
 import type { WorldAccounting, WorldReading } from './world';
 
+import { deskEquityAssets } from '../../domain/desk-equity';
 import {
   effectiveLadderPremiumBps,
   generateLadderWithDiagnostics,
@@ -320,6 +322,7 @@ const sharedTarget = (
       ...(member.reference.secondsToMaturity === undefined
         ? {}
         : { secondsToMaturity: member.reference.secondsToMaturity }),
+      ...(member.reference.sideRates && { sideRates: member.reference.sideRates }),
     });
     const previous = derived[member.marketId];
     derived[member.marketId] = {
@@ -402,6 +405,49 @@ const sharedTarget = (
     derived,
     withdrawn,
   };
+};
+
+const isSamePublication = (held: LadderQuoteSet, wanted: LadderQuoteSet) =>
+  held.marketId === wanted.marketId &&
+  held.referenceObservationId === wanted.referenceObservationId &&
+  (held.lower.length === 0 || wanted.lower.length > 0) &&
+  (held.higher.length === 0 || wanted.higher.length > 0);
+
+/**
+ * Whether a component priced by both sides keeps its offers although fills or new credit would
+ * resize them, since each publication costs gas and its rates have not been read anew.
+ * @remarks It never holds back a withdrawal: a side the desk no longer wants, or a component whose
+ * offers are gone, is replaced at once.
+ */
+const holdsPublication = (
+  retained: RetainedComponent | undefined,
+  quotes: readonly LadderQuoteSet[],
+  { heldGroups, priced }: { heldGroups: number; priced: ReadonlySet<Hex> },
+) =>
+  retained !== undefined &&
+  quotes.length > 0 &&
+  quotes.every((quote) => priced.has(quote.marketId)) &&
+  retained.quotes.length === quotes.length &&
+  (rungCount(retained.quotes) === 0 || heldGroups > 0) &&
+  retained.quotes.every((held) => quotes.some((wanted) => isSamePublication(held, wanted)));
+
+/** Why a desk worth less than its floor stops, or nothing while it is worth enough. */
+const equityHalt = (
+  marketIds: readonly Hex[],
+  members: readonly Member[],
+  { reading, configs }: Pick<SharedInput, 'reading' | 'configs'>,
+) => {
+  const floor = configs[marketIds[0]!]!.minimumEquityAssets;
+  if (floor === undefined) return undefined;
+  const equity = deskEquityAssets(
+    marketIds.flatMap((marketId): EquityMember[] => {
+      const market = reading.members[marketId]!.market;
+      if (market?.ok !== true) return [];
+      const rateBps = members.find((member) => member.marketId === marketId)?.reference.rateBps;
+      return [{ market: market.value, ...(rateBps === undefined ? {} : { rateBps }) }];
+    }),
+  );
+  return equity < floor ? 'EquityBelowMinimum' : undefined;
 };
 
 type DecisionWithDetail = Decision & Readonly<{ detail: Classification }>;
@@ -577,6 +623,12 @@ const plan = (input: SharedInput): Planned => {
       reference: reference.value.value,
     });
   }
+  const belowFloor = equityHalt(desk.marketIds, members, input);
+  if (belowFloor !== undefined)
+    return halted('equity', 'equity-below-minimum', { errorName: belowFloor });
+  const sidePriced = new Set(
+    members.filter((member) => member.reference.sideRates).map((member) => member.marketId),
+  );
   let target: SharedTarget;
   try {
     target = sharedTarget(
@@ -599,6 +651,8 @@ const plan = (input: SharedInput): Planned => {
     )
       return true;
     const retained = holdings.retained[componentId];
+    const heldGroups = (holdings.held[componentId] ?? []).length;
+    if (holdsPublication(retained, quotes, { heldGroups, priced: sidePriced })) return true;
     return (
       retained !== undefined &&
       retained.intact &&

@@ -1,6 +1,6 @@
 import type { DeskQuote, DeskView, MarketView, Strategy } from './types';
 
-import { holdingRate, makerTick, priceAt, tickPrice } from './rates';
+import { clampTick, holdingRate, makerTick, priceAt, tickPrice } from './rates';
 
 const DAY = 86_400;
 const YEAR_DAYS = 365;
@@ -104,8 +104,7 @@ const lendTick = (view: DeskView, market: MarketView, config: DeskConfig) => {
     market.bestBidTick === undefined
       ? makerTick(priceAt(minimum + config.uncontestedMarkup, seconds), true, spacing)
       : market.bestBidTick + config.improvementTicks * spacing;
-  const tick = Math.min(dearest, wanted);
-  return market.bestAskTick !== undefined && tick >= market.bestAskTick ? undefined : tick;
+  return clampTick(Math.min(dearest, wanted));
 };
 
 const resaleTick = (view: DeskView, market: MarketView, config: DeskConfig) => {
@@ -118,8 +117,14 @@ const resaleTick = (view: DeskView, market: MarketView, config: DeskConfig) => {
     market.bestAskTick === undefined
       ? cheapest
       : market.bestAskTick - config.improvementTicks * spacing;
-  return Math.max(cheapest, wanted, (market.bestBidTick ?? 0) + spacing);
+  return clampTick(Math.max(cheapest, wanted, (market.bestBidTick ?? 0) + spacing));
 };
+
+/** Where the desk would lend in a Market and resell loans of it, whatever it holds or could afford. */
+export const quotedTicks = (view: DeskView, market: MarketView, config: DeskConfig) => ({
+  lend: lendTick(view, market, config),
+  resell: resaleTick(view, market, config),
+});
 
 /**
  * The desk's strategy: lend a little better than the best rival while the rate still beats Blue by
@@ -147,12 +152,12 @@ export const deskStrategy =
       if (days < config.minimumDays) continue;
       const marketRoom = view.equity * config.maximumMarketShare - market.position.value;
       const size = Math.min(room, marketRoom, config.maximumOffer);
-      const buy = days > config.maximumDays ? undefined : lendTick(view, market, config);
-      if (buy !== undefined) push(market, { tick: buy, makerBuys: true }, size / tickPrice(buy));
-      if (market.position.units > 0) {
-        const tick = resaleTick(view, market, config);
-        push(market, { tick, makerBuys: false }, market.position.units);
-      }
+      const { lend, resell } = quotedTicks(view, market, config);
+      const crosses = market.bestAskTick !== undefined && lend >= market.bestAskTick;
+      if (days <= config.maximumDays && !crosses)
+        push(market, { tick: lend, makerBuys: true }, size / tickPrice(lend));
+      if (market.position.units > 0)
+        push(market, { tick: resell, makerBuys: false }, market.position.units);
     }
     return quotes;
   };

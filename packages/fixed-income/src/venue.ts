@@ -1,4 +1,4 @@
-import type { Hex } from 'viem';
+import type { Address, Hex } from 'viem';
 
 import { getAddress, isAddress, isAddressEqual, isHex } from 'viem';
 import { z } from 'zod';
@@ -153,4 +153,15 @@ export const readFloating = async () => {
   if (!latest) throw new MorphoApiError('Blue APY history', 'no observations');
   const total = points.reduce((sum, point) => sum + point.supplyApy, 0);
   return { floatingRate: latest.supplyApy, floatingAverage: total / points.length };
+};
+
+const positionSchema = z.object({ market_id: hexSchema, credit: amount });
+
+/** What `account` holds in each of the venue's Markets, in units. */
+export const readCredit = async (account: Address): Promise<ReadonlyMap<Hex, number>> => {
+  const positions = await readAll(`/v0/midnight/users/${account}/positions`, positionSchema, {
+    chain_ids: VENUE.chainId,
+    limit: 100,
+  });
+  return new Map(positions.map(({ market_id: market, credit }) => [market, credit / USDC]));
 };

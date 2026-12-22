@@ -8,6 +8,7 @@ import type { ConfigService } from '../../config/config.service';
 import type { BootstrapRate } from '../../domain/position-bootstrap';
 import type { TargetRateStrategyConfig } from '../../domain/target-rate';
 import type { HistoricalBlockReader } from './blue-reference-reader.utils';
+import type { CompetitiveRates } from './competitive-rates';
 
 import {
   adapterOperationField,
@@ -16,6 +17,7 @@ import {
 import { MATURITY_PREMIUM_YEAR_SECONDS as YEAR_SECONDS } from '../../domain/maturity-premium';
 import { BootstrapAdapterError, LadderAdapterError } from '../../errors';
 import { createBlueReferenceReader } from './blue-reference-reader.utils';
+import { createCompetitiveRates, productionCompetitiveReader } from './competitive-rates';
 
 const WAD = MathLib.WAD;
 const BPS = 10_000n;
@@ -101,6 +103,7 @@ const variableRate = (window: BlueWindow, adapterError: OperatorAdapterErrorClas
  * @param parameters - `targets`: each strategy's target-rate method per market, which may differ
  * between strategies; the Blue `reader` and `lookbackSeconds`; and `nowSeconds`, wall-clock unix
  * time for the latest checkpoint's freshness and a hardcoded observation's hourly identity.
+ * `competitive` prices the markets that use that strategy, and is required once one does.
  * @returns A reader that resolves one read per market, in order; a failure is a value, never a throw.
  */
 export const createReferenceRates = (parameters: {
@@ -110,6 +113,7 @@ export const createReferenceRates = (parameters: {
   reader: BlueReferenceReader;
   lookbackSeconds: bigint;
   nowSeconds?: () => bigint;
+  competitive?: CompetitiveRates;
 }): ReferenceRates => {
   const nowSeconds = parameters.nowSeconds ?? (() => BigInt(Math.floor(Date.now() / 1_000)));
   const readWindow = async (): Promise<BlueWindow> => {
@@ -133,6 +137,16 @@ export const createReferenceRates = (parameters: {
           (error: unknown) => failure(error),
         )
       : undefined;
+    const contested = markets
+      .filter((_, index) => targets[index]?.strategy === 'competitive')
+      .map((market) => market.marketId);
+    const competitive =
+      contested.length === 0 || !parameters.competitive
+        ? undefined
+        : await parameters.competitive(contested).then(
+            (value): Read<Awaited<ReturnType<CompetitiveRates>>> => ({ ok: true, value }),
+            (error: unknown) => failure(error),
+          );
     return markets.map((market, index): Read<BootstrapRate> => {
       const adapterError = ADAPTER_ERRORS[market.strategy];
       const target = targets[index];
@@ -147,6 +161,12 @@ export const createReferenceRates = (parameters: {
               observationId: `static:${target.hardcodedRateBps}:hour:${nowSeconds() / REFERENCE_REFRESH_SECONDS}`,
             },
           };
+        if (target.strategy === 'competitive') {
+          if (competitive?.ok === false) return competitive;
+          const rate = competitive?.value.get(market.marketId);
+          if (!rate) throw new adapterError('reference-rate');
+          return { ok: true, value: rate };
+        }
         if (!window!.ok) return window as Read<never>;
         return { ok: true, value: variableRate(window!.value, adapterError) };
       } catch (error) {
@@ -165,8 +185,11 @@ export const createReferenceRates = (parameters: {
 export const productionReferenceRates = (
   config: ConfigService,
   client: HistoricalBlockReader,
-): ReferenceRates =>
-  createReferenceRates({
+): ReferenceRates => {
+  const competitive = config.ladder.flatMap(({ targetRate }) =>
+    targetRate.strategy === 'competitive' ? [targetRate.requoteSeconds] : [],
+  );
+  return createReferenceRates({
     targets: {
       ladder: new Map(config.ladder.map((item) => [item.marketId, item.targetRate] as const)),
       bootstrap: new Map(config.bootstrap.map((item) => [item.marketId, item.targetRate] as const)),
@@ -177,4 +200,15 @@ export const productionReferenceRates = (
       config.chainId,
     ),
     lookbackSeconds: config.referenceLookbackSeconds,
+    ...(competitive.length > 0 && {
+      competitive: createCompetitiveRates({
+        maker: config.identity.maker,
+        requoteSeconds: Math.min(...competitive),
+        reader: productionCompetitiveReader({
+          baseUrl: config.morphoApiBaseUrl,
+          timeoutMs: config.requestTimeoutMs,
+        }),
+      }),
+    }),
   });
+};

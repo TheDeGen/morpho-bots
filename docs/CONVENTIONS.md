@@ -180,6 +180,7 @@ distinct port.
 | 8555 | Contracts deploy scripts (local)  |
 | 8556 | Quoter callback lend fork         |
 | 8557 | Midnight liquidation lens (local) |
+| 8558 | Quoter competitive ladder fork    |
 
 ### Test quality
 

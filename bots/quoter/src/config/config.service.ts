@@ -2,6 +2,7 @@ import type { Finality, RpcEndpoints } from '@repo/kit';
 import type { Address, Hex } from 'viem';
 
 import { getChainAddress } from '@morpho-org/morpho-ts';
+import { VENUE } from '@repo/fixed-income';
 import {
   fundsStepBid,
   optionalRpcEndpointsFromEnvironment,
@@ -119,6 +120,32 @@ const writePolicyValue = (
       ? { maxRatificationGas: positiveBigIntValue(environment, 'MAX_RATIFICATION_GAS') }
       : {}),
   };
+};
+
+/** Refuses the competitive strategy where its public data, or its count of the maker's cash, is wrong. */
+const assertCompetitiveVenue = (
+  ladder: readonly TargetRateConfigured<ValidLadderConfig>[],
+  venue: { chainId: number; loanAsset: Address; isMakerCash: boolean },
+) => {
+  if (ladder.every((item) => item.targetRate.strategy !== 'competitive')) return;
+  if (ladder.some((item) => item.targetRate.strategy !== 'competitive' || !item.sharedLendBudget))
+    throw new ConfigValidationError(
+      'ladder.targetRate.strategy',
+      'conflict',
+      'ladder.targetRate.strategy must be competitive for every ladder market or for none',
+    );
+  if (venue.chainId !== VENUE.chainId || !isAddressEqual(venue.loanAsset, VENUE.loanToken))
+    throw new ConfigValidationError(
+      'LOAN_ASSET_ADDRESS',
+      'unsupported',
+      'The competitive ladder strategy supports only USDC on Base',
+    );
+  if (!venue.isMakerCash)
+    throw new ConfigValidationError(
+      'ladder.minimumEquityAssets',
+      'conflict',
+      'ladder.minimumEquityAssets cannot count what an AWS signer or returnInflows holds',
+    );
 };
 
 const assertAwsRatifier = (
@@ -338,6 +365,11 @@ export class ConfigService {
     const marketIds = hexListValue(environment, 'MARKET_IDS', false);
     const bootstrap = bootstrapConfigsValue(source.bootstrap, marketIds);
     const ladder = ladderConfigsValue(source.ladder, marketIds, marketCollaterals);
+    assertCompetitiveVenue(ladder, {
+      chainId,
+      loanAsset: addressValue(environment, 'LOAN_ASSET_ADDRESS'),
+      isMakerCash: funding === undefined && signerMethod !== 'aws',
+    });
 
     return new ConfigService({
       identity,

@@ -10,7 +10,11 @@ import { stringify } from 'yaml';
 import type { ConfigurationLoadOptions } from '../../src/config/config-source.utils';
 
 import { ConfigService } from '../../src/config/config.service';
-import { ladderCollateralMarketIds, ladderConfigsValue } from '../../src/config/market-collections';
+import {
+  bootstrapConfigsValue,
+  ladderCollateralMarketIds,
+  ladderConfigsValue,
+} from '../../src/config/market-collections';
 import { ConfigValidationError } from '../../src/errors';
 
 const marketId: Hex = `0x${'55'.repeat(32)}`;
@@ -1335,5 +1339,88 @@ describe('collateral spread', () => {
         }),
       }),
     ).toThrow('ladder.markets[0].collateralSpreadBps has no collateral to price');
+  });
+});
+
+describe('the competitive target rate', () => {
+  const otherMarketId: Hex = `0x${'66'.repeat(32)}`;
+  const usdc = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+  const pilot = (overrides: Record<string, unknown> = {}, entry: Record<string, unknown> = {}) => ({
+    targetRate: { strategy: 'competitive', requoteSeconds: '14400' },
+    quotePremiumBps: '0',
+    spreadBps: '2',
+    stepBps: '1',
+    rungCount: '1',
+    sizeSkewBps: '0',
+    lowerRateBudgetAssets: '1000000000',
+    higherRateBudgetAssets: '1000000000',
+    targetMarketExposureAssets: '500000000',
+    maximumTotalExposureAssets: '1000000000',
+    minimumOfferAssets: '10001480',
+    groupMode: 'shared-rung',
+    loopIntervalSeconds: '60',
+    movementToleranceBps: '0',
+    minimumRateBps: '50',
+    maximumRateBps: '3000',
+    sharedLendBudget: true,
+    minimumEquityAssets: '950000000',
+    ...overrides,
+    markets: [marketId, otherMarketId].map((id) => ({
+      marketId: id,
+      sellOnlyFrom: '2027-01-28T00:00:00Z',
+      ...entry,
+    })),
+  });
+  const parse = (value: unknown) => ladderConfigsValue(value, [marketId, otherMarketId]);
+
+  test('loads for USDC on Base', () => {
+    const config = ConfigService.from({
+      ...baseEnvironment,
+      LOAN_ASSET_ADDRESS: usdc,
+      MARKET_IDS: `${marketId},${otherMarketId}`,
+      LADDER_MARKETS: JSON.stringify(pilot()),
+    });
+    expect(config.ladder[0]).toMatchObject({
+      targetRate: { strategy: 'competitive', requoteSeconds: 14_400 },
+      minimumEquityAssets: 950_000_000n,
+    });
+  });
+
+  test('refuses any other loan asset', () => {
+    expect(() =>
+      ConfigService.from({
+        ...baseEnvironment,
+        MARKET_IDS: `${marketId},${otherMarketId}`,
+        LADDER_MARKETS: JSON.stringify(pilot()),
+      }),
+    ).toThrow('only USDC on Base');
+  });
+
+  test.each([
+    [{ maximumTotalExposureAssets: '1000000001' }, 'maximumTotalExposureAssets must not exceed'],
+    [{ minimumEquityAssets: undefined }, 'minimumEquityAssets is required'],
+    [{ rungCount: '2' }, 'rungCount must be 1'],
+    [{ quotePremiumBps: '1' }, 'quotePremiumBps must be 0'],
+    [{ movementToleranceBps: '5' }, 'movementToleranceBps must be 0'],
+    [{ targetRate: { strategy: 'competitive', requoteSeconds: '899' } }, 'must be between'],
+    [{ targetRate: { strategy: 'competitive' } }, 'requoteSeconds must be an integer'],
+  ])('refuses %j', (overrides, message) => {
+    expect(() => parse(pilot(overrides))).toThrow(message);
+  });
+
+  test('refuses borrowing, inventory skew and a market with no date to stop buying', () => {
+    const debt = { maximumDebtUnits: '1', stopBorrowingBeforeMaturitySeconds: '0' };
+    expect(() => parse(pilot({}, { debt, sellOnlyFrom: undefined }))).toThrow('debt');
+    expect(() => parse(pilot({}, { inventorySkew: { unitsPerStep: '1' } }))).toThrow(
+      'inventorySkew cannot be set',
+    );
+    expect(() => parse(pilot({}, { sellOnlyFrom: undefined }))).toThrow('sellOnlyFrom is required');
+  });
+
+  test('refuses a bootstrap', () => {
+    const targetRate = { strategy: 'competitive', requoteSeconds: '14400' };
+    expect(() => bootstrapConfigsValue([bootstrapItem({ targetRate })], [marketId])).toThrow(
+      'must be variable_rate_avg or hardcoded',
+    );
   });
 });
