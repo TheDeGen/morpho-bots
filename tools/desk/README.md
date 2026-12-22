@@ -16,8 +16,10 @@ The desk trades USDC loans on Base and keeps idle cash in Morpho Blue. It earns 
 - **Resell below it.** Some lenders buy loans at rates under the desk's own. It offers every loan it
   holds, never above Blue's expected yield plus `termPremium` minus `resaleEdge`.
 
+It remembers recent takes in each Market, and lends more cheaply where loans have been reselling well.
+
 `src/domain/strategy.ts` holds the whole decision as a pure function from what the desk sees to the
-offers it wants. `DeskConfig` documents each setting.
+offers it wants. `DeskConfig` documents each setting, and [RESULTS.md](./RESULTS.md) what each was worth.
 
 ## Commands
 
@@ -38,12 +40,13 @@ bun run desk paper paper-state --capital 10000
   saves its state after each round and resumes from it. A `journal-DATE.ndjson.gz` for each day keeps
   every book, take, and publication it saw; `zcat` reads it.
 - `status` compares one or more paper desks with what Blue alone would have paid.
-- `evaluate` compares settings with the defaults on two-week periods, under each rival case.
+- `evaluate` compares a strategy with the `baseline` on two-week periods, under each rival case.
 - `calibrate` measures how much flow the best offer wins and how often beaten makers answer.
 
 `--rivals` sets how rivals treat the desk, from `passive` through `measured`, the default, and `active`
 to `cautious`. `RIVALS` in `src/backtest/engine.ts` defines each case, and [RESULTS.md](./RESULTS.md)
-says what they rest on.
+says what they rest on. `--strategy` chooses between `demand`, the default, and `baseline`, the desk's
+first version. `--set` changes one setting of either.
 
 ## Run it on a server
 

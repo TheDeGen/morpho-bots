@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { DeskQuote, DeskView, MarketView } from '../../src/domain/types';
 
 import { makerTick, priceAt, rateAt, rateTick, tickPrice } from '../../src/domain/rates';
-import { DEFAULT_CONFIG, deskStrategy, fairRate } from '../../src/domain/strategy';
+import { CONFIGS, deskStrategy, fairRate } from '../../src/domain/strategy';
 import { DAY, MARKET, T0 } from '../fixtures';
 
 const SECONDS = 60 * DAY;
-const strategy = deskStrategy(DEFAULT_CONFIG);
+const CONFIG = CONFIGS.demand;
+const strategy = deskStrategy(CONFIG);
 
 const marketView = (overrides: Partial<MarketView> = {}): MarketView => ({
   id: MARKET,
@@ -37,10 +38,10 @@ const tickOf = (rate: number, makerBuys: boolean) =>
 /** The rate of the price a taker would get, which is what the desk's limits bound. */
 const takenAt = (quote: DeskQuote | undefined) =>
   rateAt(tickPrice(rateTick(quote!, SECONDS, 4)), SECONDS);
-const fair = fairRate({ floatingRate: 0.04, floatingAverage: 0.04 }, DEFAULT_CONFIG, SECONDS);
-const minimum = fair + DEFAULT_CONFIG.lendingEdge;
-const maximumResale = fair - DEFAULT_CONFIG.resaleEdge;
-const IMPROVEMENT = DEFAULT_CONFIG.improvementTicks * 4;
+const fair = fairRate({ floatingRate: 0.04, floatingAverage: 0.04 }, CONFIG, SECONDS);
+const minimum = fair + CONFIG.lendingEdge;
+const maximumResale = fair - CONFIG.resaleEdge;
+const IMPROVEMENT = CONFIG.improvementTicks * 4;
 
 describe('lending', () => {
   it('beats the best rival by its improvement while the rate clears the minimum', () => {
@@ -56,7 +57,7 @@ describe('lending', () => {
 
   it('asks the uncontested markup when nobody else bids', () => {
     const { buy } = quotes(marketView());
-    expect(takenAt(buy)).toBeGreaterThanOrEqual(minimum + DEFAULT_CONFIG.uncontestedMarkup);
+    expect(takenAt(buy)).toBeGreaterThanOrEqual(minimum + CONFIG.uncontestedMarkup);
   });
 
   it('demands more when floating yields rise', () => {
@@ -74,6 +75,44 @@ describe('lending', () => {
 
   it('does not cross a resting sell offer', () => {
     expect(quotes(marketView({ bestAskTick: tickOf(0.2, false) })).buy).toBeUndefined();
+  });
+});
+
+describe('demand', () => {
+  const bestBidTick = tickOf(0.01, true);
+  const lendingRate = (resale?: { perDay: number; rate: number }) =>
+    takenAt(quotes(marketView({ bestBidTick, ...(resale ? { resale } : {}) })).buy);
+
+  it('lends more cheaply where loans lately resold well', () => {
+    const resold = lendingRate({ perDay: 5_000, rate: 0.02 });
+    expect(resold).toBeLessThan(lendingRate());
+    expect(resold).toBeGreaterThanOrEqual(minimum - CONFIG.resalePull * (fair - 0.02) - 1e-9);
+  });
+
+  it('gives nothing up for demand that is thin, or no cheaper than fair', () => {
+    expect(lendingRate({ perDay: 0.01, rate: 0.02 })).toBeCloseTo(lendingRate(), 9);
+    expect(lendingRate({ perDay: 5_000, rate: 0.09 })).toBe(lendingRate());
+  });
+
+  it('holds out for part of what lenders lately accepted when it resells', () => {
+    const position = { units: 1_000, value: 985 };
+    const { sell } = quotes(marketView({ position, resale: { perDay: 5_000, rate: 0.02 } }));
+    expect(takenAt(sell)).toBeLessThanOrEqual(fair - CONFIG.resalePatience * (fair - 0.02));
+  });
+
+  it('prices the baseline as if it had seen none', () => {
+    const view = deskView(marketView({ bestBidTick, resale: { perDay: 5_000, rate: 0.02 } }));
+    const baseline = deskStrategy(CONFIGS.baseline);
+    expect(baseline(view)).toEqual(baseline(deskView(marketView({ bestBidTick }))));
+  });
+});
+
+describe('fairRate', () => {
+  it('expects a move in floating yields to go on', () => {
+    const rising = fairRate({ floatingRate: 0.05, floatingAverage: 0.04 }, CONFIG, 0);
+    expect(rising).toBeCloseTo(0.05 + CONFIG.trendFollowing * 0.01, 12);
+    const before = fairRate({ floatingRate: 0.05, floatingAverage: 0.04 }, CONFIGS.baseline, 0);
+    expect(before).toBeCloseTo(0.045, 12);
   });
 });
 

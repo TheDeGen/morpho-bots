@@ -133,6 +133,23 @@ describe('the information a strategy sees', () => {
     expect(seen.at(-1)?.bid).toBeDefined();
   });
 
+  it('remembers no take that comes after the decision', () => {
+    const makerBuys = false;
+    const sell = offerRecord({ makerBuys, rate: 0.03 });
+    const t = T0 + 5 * DAY;
+    const assets = 1_000 * priceAt(0.03, 55 * DAY);
+    const seen: { time: number; knows: boolean }[] = [];
+    run(
+      (view) => {
+        seen.push({ time: view.time, knows: view.markets[0]?.resale !== undefined });
+        return [];
+      },
+      { data: { offers: [sell], trades: [tradeRecord({ t, makerBuys, assets })] } },
+    );
+    expect(seen.filter((item) => item.knows).map((item) => item.time)[0]).toBe(t + 300);
+    expect(seen.filter((item) => item.time <= t && item.knows)).toEqual([]);
+  });
+
   it('averages only the floating rates already published', () => {
     const blue = [
       { t: T0 - DAY, supplyApy: 0.02 },

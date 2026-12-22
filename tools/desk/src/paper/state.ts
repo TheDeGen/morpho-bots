@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib';
 
 import type { MarketRecord } from '../data/types';
 import type { DeskState } from '../domain/desk';
+import type { FlowState } from '../domain/flow';
 
 import { DeskDatasetError } from '../errors';
 
@@ -15,6 +16,8 @@ export type Saved = {
   /** What the starting capital would be worth had it stayed in Blue. */
   benchmark: number;
   desk: DeskState;
+  /** Recent flow, absent in a state saved before the desk kept it. */
+  flow?: FlowState;
   /** Markets the desk has seen, so that a loan outlives its Market's listing. */
   markets: readonly MarketRecord[];
 };

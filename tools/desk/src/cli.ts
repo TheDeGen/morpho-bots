@@ -9,7 +9,7 @@ import { renderReport } from './backtest/report';
 import { middleAndWorst, walkForward } from './backtest/walk-forward';
 import { collect } from './data/collect';
 import { loadDataset, saveDataset } from './data/store';
-import { DEFAULT_CONFIG, deskStrategy } from './domain/strategy';
+import { CONFIGS, deskStrategy } from './domain/strategy';
 import { DeskDatasetError, DeskUsageError } from './errors';
 import { paperTrade } from './paper/paper';
 import { loadState } from './paper/state';
@@ -18,12 +18,12 @@ import { renderStatus } from './paper/status';
 const USAGE = [
   'Usage:',
   '  desk collect DIRECTORY',
-  '  desk backtest DIRECTORY --from DATE --to DATE [--capital N] [--interval S] [--rivals CASE] [--set KEY=N]',
+  '  desk backtest DIRECTORY --from DATE --to DATE [--capital N] [--interval S] [--rivals CASE] [--strategy NAME] [--set KEY=N]',
   '  desk calibrate DIRECTORY',
-  '  desk evaluate DIRECTORY --from DATE --to DATE [--set KEY=N]',
-  '  desk paper DIRECTORY [--capital N] [--interval S] [--rounds N] [--rivals CASE] [--set KEY=N]',
+  '  desk evaluate DIRECTORY --from DATE --to DATE [--strategy NAME] [--set KEY=N]',
+  '  desk paper DIRECTORY [--capital N] [--interval S] [--rounds N] [--rivals CASE] [--strategy NAME] [--set KEY=N]',
   '  desk status DIRECTORY...',
-  'CASE is passive, measured, active or cautious.',
+  'CASE is passive, measured, active or cautious. NAME is baseline or demand.',
 ].join('\n');
 
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
@@ -37,12 +37,16 @@ const optionsSchema = z.object({
   from: day.optional(),
   to: day.optional(),
   rivals: z.enum(['passive', 'measured', 'active', 'cautious']).default('measured'),
+  strategy: z.enum(['baseline', 'demand']).default('demand'),
   set: z.array(z.string()).default([]),
 });
 
-/** Applies `KEY=N` settings over the defaults. @throws DeskUsageError for an unknown key or a malformed number. */
-export const applySettings = (settings: readonly string[]) => {
-  const config = { ...DEFAULT_CONFIG };
+/** Applies `KEY=N` settings over a strategy's own. @throws DeskUsageError for an unknown key or a malformed number. */
+export const applySettings = (
+  settings: readonly string[],
+  strategy: keyof typeof CONFIGS = 'demand',
+) => {
+  const config = { ...CONFIGS[strategy] };
   for (const setting of settings) {
     const [key = '', text = ''] = setting.split('=');
     const value = Number(text);
@@ -66,6 +70,7 @@ const parse = (args: readonly string[]) => {
         from: text,
         to: text,
         rivals: text,
+        strategy: text,
         set: { type: 'string', multiple: true },
       },
     });
@@ -85,7 +90,7 @@ const runBacktest = async (directory: string, options: Options) => {
   const dataset = await loadDataset(directory);
   const end = Math.min(to, dataset.asOf);
   const replay = prepareReplay(dataset, { start, end, interval, unreplacedLife: 3_600 });
-  const strategy = deskStrategy(applySettings(options.set));
+  const strategy = deskStrategy(applySettings(options.set, options.strategy));
   const result = backtest(replay, strategy, rulesOf(options));
   log(renderReport(result, { start, end, capital }));
 };
@@ -109,7 +114,7 @@ const runCalibrate = async (directory: string) => {
   }
 };
 
-/** Compares the given settings with the defaults, fold by fold, under each rival case. */
+/** Compares a strategy with the baseline, fold by fold, under each rival case. */
 const runEvaluate = async (directory: string, options: Options) => {
   const { from: start, to, capital } = options;
   if (start === undefined || to === undefined) throw new DeskUsageError(USAGE);
@@ -117,10 +122,11 @@ const runEvaluate = async (directory: string, options: Options) => {
   const period = { start, end: Math.min(to, dataset.asOf), interval: 900, unreplacedLife: 3_600 };
   const replay = prepareReplay(dataset, period);
   const variants = [
-    { name: 'current', strategy: deskStrategy(DEFAULT_CONFIG) },
-    ...(options.set.length === 0
-      ? []
-      : [{ name: 'candidate', strategy: deskStrategy(applySettings(options.set)) }]),
+    { name: 'baseline', strategy: deskStrategy(CONFIGS.baseline) },
+    {
+      name: options.strategy,
+      strategy: deskStrategy(applySettings(options.set, options.strategy)),
+    },
   ];
   log('Yearly return above Blue, over two-week periods after six weeks of training');
   for (const [name, rules] of Object.entries(RIVALS)) {
@@ -139,7 +145,7 @@ const runEvaluate = async (directory: string, options: Options) => {
 
 const runPaper = (directory: string, options: Options) => {
   const { interval, rounds } = options;
-  const config = applySettings(options.set);
+  const config = applySettings(options.set, options.strategy);
   const rules = rulesOf(options);
   const limit = rounds === undefined ? {} : { rounds };
   return paperTrade({ directory, config, rules, interval, log, ...limit });

@@ -30,7 +30,7 @@ export type DeskRules = {
   rivalTicks: number;
 };
 
-type DeskMarket = { id: Hex; maturity: number; tickGranularity: number };
+export type DeskMarket = { id: Hex; maturity: number; tickGranularity: number };
 
 /** A take of somebody else's public offer, which the desk may have won instead. */
 export type PublicTake = {

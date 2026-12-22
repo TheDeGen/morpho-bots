@@ -1,5 +1,7 @@
 import type { Hex } from 'viem';
 
+import type { Flow } from './flow';
+
 /** One offer the desk wants resting. Its price follows time to maturity at a constant rate. */
 export type DeskQuote = {
   market: Hex;
@@ -22,6 +24,8 @@ export type MarketView = {
   /** Tick of the lowest competing sell offer, absent with no public ask. */
   bestAskTick?: number;
   position: Position;
+  /** Takes of sell offers lately: what lenders accepted for existing loans. */
+  resale?: Flow;
 };
 
 /** Everything a strategy decides from, all observable at `time`. */

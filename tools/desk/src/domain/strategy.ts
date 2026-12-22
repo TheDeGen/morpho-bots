@@ -18,6 +18,12 @@ export type DeskConfig = {
   uncontestedMarkup: number;
   /** Price ticks by which the desk beats the best rival. */
   improvementTicks: number;
+  /** Share of the expected resale gain that the desk gives up to win a loan. */
+  resalePull: number;
+  /** Days ahead for which resale demand is counted on. */
+  resaleHorizonDays: number;
+  /** How far toward the rate lenders lately accepted the desk holds out when it resells, 0 to 1. */
+  resalePatience: number;
   /** Largest share of equity in one Market. */
   maximumMarketShare: number;
   /** Largest share of equity lent out, the rest staying in Blue. */
@@ -30,44 +36,69 @@ export type DeskConfig = {
   minimumDays: number;
   /** The desk doesn't lend beyond this. */
   maximumDays: number;
-  /** Weight of Blue's average, against its latest rate, in expected floating. */
-  meanReversion: number;
+  /** How far Blue's rate is expected to keep moving away from its average, as a share of the gap. */
+  trendFollowing: number;
 };
 
-/**
- * Settings for about 10,000 USDC. The edges come from the middle of the range that did well from
- * mid-August through October 2026. `improvementTicks` was raised from 1 after stress tests on later
- * data too, because it holds up better when rivals answer.
- */
-export const DEFAULT_CONFIG: DeskConfig = {
+/** The desk's first settings, kept as the yardstick for later ones. */
+const BASELINE: DeskConfig = {
   lendingEdge: 0.01,
   termPremium: 0.01,
   resaleEdge: 0,
-  improvementTicks: 3,
   uncontestedMarkup: 0.01,
+  improvementTicks: 3,
+  resalePull: 0,
+  resaleHorizonDays: 3,
+  resalePatience: 0,
   maximumMarketShare: 0.5,
   maximumLentShare: 1,
   maximumOffer: 5_000,
   minimumOffer: 11,
   minimumDays: 1,
   maximumDays: 120,
-  meanReversion: 0.5,
+  trendFollowing: -0.5,
 };
+
+/**
+ * Settings for about 10,000 USDC. `demand` lends more cheaply where loans lately resold well and
+ * follows Blue's trend; RESULTS.md says what each part was worth.
+ */
+export const CONFIGS = {
+  baseline: BASELINE,
+  demand: {
+    ...BASELINE,
+    improvementTicks: 2,
+    resalePull: 0.5,
+    resalePatience: 0.25,
+    trendFollowing: 0.5,
+  },
+} satisfies Record<string, DeskConfig>;
 
 /** Yield the desk expects to forgo in Blue by holding a loan to `secondsToMaturity`. */
 export const fairRate = (
   view: Pick<DeskView, 'floatingRate' | 'floatingAverage'>,
-  config: Pick<DeskConfig, 'meanReversion' | 'termPremium'>,
+  config: Pick<DeskConfig, 'trendFollowing' | 'termPremium'>,
   secondsToMaturity: number,
 ) => {
-  const { meanReversion, termPremium } = config;
-  const floating = view.floatingAverage * meanReversion + view.floatingRate * (1 - meanReversion);
+  const { trendFollowing, termPremium } = config;
+  const moved = view.floatingRate - view.floatingAverage;
+  const floating = view.floatingRate + trendFollowing * moved;
   return floating + (termPremium * secondsToMaturity) / (YEAR_DAYS * DAY);
+};
+
+/** Yield the desk expects to gain by reselling one more loan here, given recent demand. */
+const expectedResaleGain = (view: DeskView, market: MarketView, config: DeskConfig) => {
+  if (!market.resale) return 0;
+  const spread = fairRate(view, config, market.secondsToMaturity) - market.resale.rate;
+  const waiting = market.position.value + config.maximumOffer / 2;
+  const sold = 1 - Math.exp((-market.resale.perDay * config.resaleHorizonDays) / waiting);
+  return Math.max(0, spread) * sold;
 };
 
 const lendTick = (view: DeskView, market: MarketView, config: DeskConfig) => {
   const { secondsToMaturity: seconds, tickGranularity: spacing } = market;
-  const minimum = fairRate(view, config, seconds) + config.lendingEdge;
+  const pull = config.resalePull * expectedResaleGain(view, market, config);
+  const minimum = fairRate(view, config, seconds) + config.lendingEdge - pull;
   const dearest = makerTick(priceAt(minimum, seconds), true, spacing);
   const wanted =
     market.bestBidTick === undefined
@@ -79,8 +110,10 @@ const lendTick = (view: DeskView, market: MarketView, config: DeskConfig) => {
 
 const resaleTick = (view: DeskView, market: MarketView, config: DeskConfig) => {
   const { secondsToMaturity: seconds, tickGranularity: spacing } = market;
-  const maximum = Math.max(0, fairRate(view, config, seconds) - config.resaleEdge);
-  const cheapest = makerTick(priceAt(maximum, seconds), false, spacing);
+  const fair = fairRate(view, config, seconds);
+  const accepted = Math.max(0, fair - (market.resale?.rate ?? fair));
+  const edge = Math.max(config.resaleEdge, config.resalePatience * accepted);
+  const cheapest = makerTick(priceAt(Math.max(0, fair - edge), seconds), false, spacing);
   const wanted =
     market.bestAskTick === undefined
       ? cheapest
@@ -89,7 +122,7 @@ const resaleTick = (view: DeskView, market: MarketView, config: DeskConfig) => {
 };
 
 /**
- * The desk's strategy: lend one tick better than the best rival while the rate still beats Blue by
+ * The desk's strategy: lend a little better than the best rival while the rate still beats Blue by
  * the configured edge, and resell held loans to lenders who accept less.
  * @remarks Every buy draws on the same cash, so buys can add up to more than the desk holds. One
  * Midnight group caps them all at the shared budget.

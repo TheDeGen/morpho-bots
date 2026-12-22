@@ -7,7 +7,9 @@ import type { DeskView, Strategy } from '../domain/types';
 import type { Replay } from './replay';
 
 import { SimulatedDesk } from '../domain/desk';
+import { FlowMemory } from '../domain/flow';
 import { priceAt, tickPrice } from '../domain/rates';
+import { marketViewOf } from '../domain/view';
 import { blueBenchmark, floatingAt } from './floating';
 
 const HOUR = 3_600;
@@ -31,6 +33,7 @@ export class Simulation {
   readonly #replay: Replay;
   readonly #desk: SimulatedDesk;
   readonly #markets: ReadonlyMap<Hex, MarketRecord>;
+  readonly #memory = new FlowMemory();
   #nextTake = 0;
 
   constructor(replay: Replay, strategy: Strategy, rules: DeskRules) {
@@ -67,8 +70,11 @@ export class Simulation {
 
   #play(until: number) {
     const { flow } = this.#replay;
-    for (; this.#nextTake < flow.length && flow[this.#nextTake]!.t < until; this.#nextTake += 1)
-      this.#desk.offer(flow[this.#nextTake]!);
+    for (; this.#nextTake < flow.length && flow[this.#nextTake]!.t < until; this.#nextTake += 1) {
+      const take = flow[this.#nextTake]!;
+      this.#desk.offer(take);
+      this.#memory.observe(take, this.#markets.get(take.market)!.maturity - take.t);
+    }
   }
 
   #settle(time: number) {
@@ -92,13 +98,13 @@ export class Simulation {
       floatingAverage: floating.average,
       markets: this.#replay.markets
         .filter((market) => market.maturity > time)
-        .map((market) => ({
-          id: market.id,
-          secondsToMaturity: market.maturity - time,
-          tickGranularity: market.tickGranularity,
-          position: portfolio.position(market.id),
-          ...this.#replay.best(market.id, time),
-        })),
+        .map((market) =>
+          marketViewOf(market, time, {
+            position: portfolio.position(market.id),
+            best: this.#replay.best(market.id, time),
+            memory: this.#memory,
+          }),
+        ),
     };
   }
 

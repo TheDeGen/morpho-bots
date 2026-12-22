@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { applySettings, runCli } from '../src/cli';
 import { loadDataset, saveDataset } from '../src/data/store';
-import { DEFAULT_CONFIG } from '../src/domain/strategy';
+import { CONFIGS } from '../src/domain/strategy';
 import { DeskDatasetError, DeskUsageError } from '../src/errors';
 import { dataset, offerRecord, tradeRecord } from './fixtures';
 
@@ -13,7 +13,7 @@ const newDirectory = () => mkdtemp(path.join(tmpdir(), 'desk-'));
 
 describe('applySettings', () => {
   it('overrides the defaults', () => {
-    expect(applySettings(['lendingEdge=0.02'])).toEqual({ ...DEFAULT_CONFIG, lendingEdge: 0.02 });
+    expect(applySettings(['lendingEdge=0.02'])).toEqual({ ...CONFIGS.demand, lendingEdge: 0.02 });
   });
 
   it.each(['unknown=1', 'lendingEdge=', 'lendingEdge=high', 'toString=1'])(

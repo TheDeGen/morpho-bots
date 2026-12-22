@@ -9,13 +9,18 @@ import type { LiveBook } from './live';
 import type { Saved } from './state';
 
 import { SimulatedDesk } from '../domain/desk';
+import { FlowMemory } from '../domain/flow';
 import { deskStrategy } from '../domain/strategy';
+import { marketViewOf } from '../domain/view';
 import { DeskApiError } from '../errors';
 import { readBooks, readFloating, readOpenMarkets, readTakes } from './live';
 import { appendJournal, loadState, saveState } from './state';
 
 /** The API reports a take some seconds after its block, so each poll stops short of now. */
 const SETTLE_SECONDS = 30;
+
+/** How much history a new desk reads to learn where loans resell. */
+const MEMORY_SECONDS = 7 * 86_400;
 
 type PaperOptions = {
   directory: string;
@@ -30,9 +35,10 @@ type PaperOptions = {
 
 const viewOf = (
   desk: SimulatedDesk,
-  market: { markets: readonly MarketRecord[]; books: readonly LiveBook[] },
+  market: { open: readonly MarketRecord[]; books: readonly LiveBook[]; memory: FlowMemory },
   floating: Pick<DeskView, 'floatingRate' | 'floatingAverage'>,
 ): DeskView => {
+  const { memory } = market;
   const books = new Map(market.books.map((book) => [book.market, book]));
   const { portfolio, time } = desk;
   return {
@@ -40,17 +46,13 @@ const viewOf = (
     cash: portfolio.cash,
     equity: portfolio.equity,
     ...floating,
-    markets: market.markets.map(({ id, maturity, tickGranularity }) => {
-      const { bestBidTick, bestAskTick } = books.get(id) ?? {};
-      return {
-        id,
-        secondsToMaturity: maturity - time,
-        tickGranularity,
-        position: portfolio.position(id),
-        ...(bestBidTick === undefined ? {} : { bestBidTick }),
-        ...(bestAskTick === undefined ? {} : { bestAskTick }),
-      };
-    }),
+    markets: market.open.map((record) =>
+      marketViewOf(record, time, {
+        position: portfolio.position(record.id),
+        best: books.get(record.id) ?? {},
+        memory,
+      }),
+    ),
   };
 };
 
@@ -82,13 +84,18 @@ const playRound = async (saved: Saved | undefined, options: PaperOptions): Promi
     markets: [...known.values()],
     ...(saved ? { state: saved.desk } : {}),
   });
-  const from = desk.time;
+  const memory = new FlowMemory(saved?.flow);
+  const from = saved?.flow ? desk.time : now - MEMORY_SECONDS;
   const before = desk.portfolio.fills.length;
   const takes = now > from ? await readTakes([...known.values()], from, now) : [];
-  for (const take of takes) desk.offer(take);
+  for (const take of takes) {
+    if (take.t >= desk.time) desk.offer(take);
+    memory.observe(take, known.get(take.market)!.maturity - take.t);
+  }
+  const elapsed = now - desk.time;
   desk.settle(now, floating.floatingRate);
-  desk.decide(viewOf(desk, { markets: open, books }, floating));
-  const growth = (1 + floating.floatingRate) ** ((now - from) / 31_536_000);
+  desk.decide(viewOf(desk, { open, books, memory }, floating));
+  const growth = (1 + floating.floatingRate) ** (elapsed / 31_536_000);
   const benchmark = (saved?.benchmark ?? rules.capital) * growth;
   const isNew = desk.publications !== (saved?.desk.publications ?? 0);
   const published = isNew ? { published: desk.resting } : {};
@@ -103,7 +110,7 @@ const playRound = async (saved: Saved | undefined, options: PaperOptions): Promi
     (market) => market.maturity > now || held.has(market.id),
   );
   const { started = now, capital = rules.capital } = saved ?? {};
-  return { started, capital, benchmark, desk: desk.snapshot(), markets };
+  return { started, capital, benchmark, desk: desk.snapshot(), flow: memory.snapshot(), markets };
 };
 
 /**
