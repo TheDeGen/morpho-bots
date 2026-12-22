@@ -7,7 +7,7 @@ import { rateAt } from '../domain/rates';
 import { HistoricalBook } from './book';
 
 /** Takes at or under this rate are transfers between related accounts, not market flow. */
-const MINIMUM_REAL_RATE = 0.002;
+export const MINIMUM_REAL_RATE = 0.002;
 /** Marks a moment with no takeable offer; no tick is negative. */
 const EMPTY = -1;
 
@@ -92,4 +92,12 @@ export const prepareReplay = (
   };
   const { blue, badDebt } = dataset;
   return { start, end, interval, markets, flow, blue, badDebt, best };
+};
+
+/** The part of a replay between two times, which shares its book. */
+export const windowOf = (replay: Replay, period: { start: number; end: number }): Replay => {
+  const { start, end } = period;
+  const flow = replay.flow.filter((take) => take.t >= start && take.t < end);
+  const markets = replay.markets.filter((market) => market.maturity > start);
+  return { ...replay, start, end, flow, markets };
 };

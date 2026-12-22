@@ -27,6 +27,8 @@ Run these in `tools/desk`. Behind an HTTP proxy, Node also needs `NODE_USE_ENV_P
 ```sh
 bun run desk collect data
 bun run desk backtest data --from 2026-11-01 --to 2026-12-22 --set lendingEdge=0.01
+bun run desk evaluate data --from 2026-07-20 --to 2026-12-22 --set lendingEdge=0.01
+bun run desk calibrate data
 bun run desk paper paper-state --capital 10000
 ```
 
@@ -36,9 +38,12 @@ bun run desk paper paper-state --capital 10000
   saves its state after each round and resumes from it. A `journal-DATE.ndjson.gz` for each day keeps
   every book, take, and publication it saw; `zcat` reads it.
 - `status` compares one or more paper desks with what Blue alone would have paid.
+- `evaluate` compares settings with the defaults on two-week periods, under each rival case.
+- `calibrate` measures how much flow the best offer wins and how often beaten makers answer.
 
-`--cautious` makes a backtest or a new paper desk assume that rivals answer within the hour and leave
-it a tenth of each take.
+`--rivals` sets how rivals treat the desk, from `passive` through `measured`, the default, and `active`
+to `cautious`. `RIVALS` in `src/backtest/engine.ts` defines each case, and [RESULTS.md](./RESULTS.md)
+says what they rest on.
 
 ## Run it on a server
 
@@ -68,8 +73,9 @@ docker compose cp normal:/state ./desk-state
 ## How a backtest decides a fill
 
 A recorded take counts as won only when the desk's price was strictly better, by at least a tick, than
-the offer that was taken. The desk then gets `fillShare` of it at its own price. New offers wait
-`latency` seconds before anyone can take them.
+the offer that was taken. The desk then gets most of it at its own price, less the longer it has held
+the best price, since rivals may have answered by then. New offers wait `latency` seconds before
+anyone can take them.
 
 The API doesn't record everything, so parts of the past are inferred:
 
@@ -82,7 +88,7 @@ The API doesn't record everything, so parts of the past are inferred:
 
 A backtest also can't show how rivals would have answered the desk's quotes, and that matters more
 than any setting: much of the profit comes from undercutting one active market maker. Read a result
-only beside the same period with `--cautious`.
+only beside the same period with `--rivals cautious`.
 
 Paper trading shares that limit. It reads real books and real takes, so it needs none of the
 inferences above, but rivals can't see its offers and so never answer them. The two desks bracket the

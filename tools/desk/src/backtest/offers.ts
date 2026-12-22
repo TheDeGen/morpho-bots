@@ -2,6 +2,12 @@ import type { Hex } from 'viem';
 
 import type { Dataset, OfferRecord, TradeRecord } from '../data/types';
 
+import { rateAt } from '../domain/rates';
+
+/** The simple annual rate an offer stood at, `secondsToMaturity` before its Market matured. */
+export const offerRate = (offer: Pick<OfferRecord, 'rate' | 'price'>, secondsToMaturity: number) =>
+  offer.rate ?? rateAt(offer.price!, secondsToMaturity);
+
 /** An offer with the time it stopped being takeable. */
 export type LiveOffer = OfferRecord & { end: number };
 
@@ -27,7 +33,8 @@ const publicationTimes = (offers: readonly OfferRecord[]) => {
   return times;
 };
 
-const firstAfter = (sorted: readonly number[], value: number) => {
+/** How many of some ascending numbers are at most `value`, which is also the next one's index. */
+export const countUpTo = (sorted: readonly number[], value: number) => {
   let low = 0;
   let high = sorted.length;
   while (low < high) {
@@ -35,7 +42,7 @@ const firstAfter = (sorted: readonly number[], value: number) => {
     if (sorted[middle]! > value) high = middle;
     else low = middle + 1;
   }
-  return sorted[low];
+  return low;
 };
 
 /**
@@ -54,7 +61,8 @@ export const withEnds = (
     if (offer.status === 'filled') return { ...offer, end: filled ?? offer.created };
     if (offer.status !== 'cancelled') return { ...offer, end: offer.expiry };
     const key = `${offer.maker}:${sideKey(offer.market, offer.makerBuys)}`;
-    const replaced = firstAfter(publications.get(key) ?? [], offer.created);
+    const times = publications.get(key) ?? [];
+    const replaced = times[countUpTo(times, offer.created)];
     const end = replaced ?? Math.max(offer.created + unreplacedLife, filled ?? 0);
     return { ...offer, end: Math.min(offer.expiry, end) };
   });

@@ -22,7 +22,8 @@ services:
     command: ['paper', '/state/normal', '--capital', '${DESK_CAPITAL:-10000}']
   cautious:
     <<: *desk
-    command: ['paper', '/state/cautious', '--cautious', '--capital', '${DESK_CAPITAL:-10000}']
+    command:
+      ['paper', '/state/cautious', '--rivals', 'cautious', '--capital', '${DESK_CAPITAL:-10000}']
 
 volumes:
   state:

@@ -6,13 +6,18 @@ import type { DeskQuote, DeskView, Strategy } from './types';
 import { Portfolio } from './portfolio';
 import { clampTick, rateTick, tickPrice } from './rates';
 
+/** The chance that a beaten rival answers, and the seconds within which half of the answers come. */
+export type RivalResponse = { chance: number; medianDelay: number };
+
 /** How a simulated desk interacts with real flow. */
 export type DeskRules = {
   capital: number;
   /** Seconds from a decision until takers can see and take the new offers. */
   latency: number;
-  /** Share of each take the desk would have won with a better price. */
-  fillShare: number;
+  /** Share of each take that a better price wins, by the side the desk is on. */
+  capture: { buy: number; sell: number };
+  /** How rivals answer once the desk has the best price, by the side it is on. */
+  response: { buy: RivalResponse; sell: RivalResponse };
   /** Cost of one publication, with the cancellation it implies, in USDC. */
   gas: number;
   /** Shortest time between two publications, in seconds. Each costs gas and few takes come so soon. */
@@ -37,7 +42,12 @@ export type PublicTake = {
 };
 
 /** An offer with the interval takers can reach it in; no `until` means it still rests. */
-type LiveQuote = DeskQuote & { from: number; until?: number };
+type LiveQuote = DeskQuote & {
+  from: number;
+  until?: number;
+  /** When the desk first quoted about this rate here, which is when rivals could first answer. */
+  since?: number;
+};
 
 /** A simulated desk as plain data, to save between runs. */
 export type DeskState = {
@@ -59,14 +69,21 @@ const RATE_TOLERANCE = 0.006;
 /** Prices closer than this are equal: takes round assets to whole USDC units. */
 const SAME = 1e-7;
 
+const isSameRate = (item: DeskQuote, quote: DeskQuote) =>
+  item.market === quote.market &&
+  item.makerBuys === quote.makerBuys &&
+  Math.abs(item.rate - quote.rate) <= quote.rate * RATE_TOLERANCE;
+
+/** Share of takes still won after `seconds` at the best price, as rivals come to answer it. */
+const unanswered = ({ chance, medianDelay }: RivalResponse, seconds: number) =>
+  medianDelay === 0 ? 1 - chance : 1 - chance * (1 - 0.5 ** (Math.max(0, seconds) / medianDelay));
+
 const unchanged = (live: readonly LiveQuote[], wanted: readonly DeskQuote[]) =>
   live.length === wanted.length &&
   wanted.every((quote) =>
     live.some(
       (item) =>
-        item.market === quote.market &&
-        item.makerBuys === quote.makerBuys &&
-        Math.abs(item.rate - quote.rate) <= quote.rate * RATE_TOLERANCE &&
+        isSameRate(item, quote) &&
         Math.abs(item.units - quote.units) <= quote.units * SIZE_TOLERANCE,
     ),
   );
@@ -147,7 +164,10 @@ export class SimulatedDesk {
     const from = time + this.#rules.latency;
     this.#live = [
       ...resting.map((quote) => ({ ...quote, until: Math.min(quote.until ?? from, from) })),
-      ...wanted.map((quote) => ({ ...quote, from })),
+      ...wanted.map((quote) => {
+        const standing = resting.find((item) => isSameRate(item, quote));
+        return { ...quote, from, since: standing?.since ?? standing?.from ?? from };
+      }),
     ];
     this.publications += 1;
     this.#published = time;
@@ -175,7 +195,10 @@ export class SimulatedDesk {
     const affordable = take.makerBuys
       ? this.portfolio.cash / price
       : this.portfolio.position(take.market).units;
-    const units = Math.min(take.units * this.#rules.fillShare, quote.units, affordable);
+    const side = take.makerBuys ? 'buy' : 'sell';
+    const age = take.t - (quote.since ?? quote.from);
+    const share = this.#rules.capture[side] * unanswered(this.#rules.response[side], age);
+    const units = Math.min(take.units * share, quote.units, affordable);
     if (units * price < 0.01) return;
     quote.units -= units;
     const fill = { t: take.t, market: take.market, units, assets: units * price };

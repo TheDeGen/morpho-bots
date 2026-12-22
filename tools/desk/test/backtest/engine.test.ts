@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { DeskQuote, Strategy } from '../../src/domain/types';
 
-import { backtest, DEFAULT_RULES } from '../../src/backtest/engine';
+import { backtest, RIVALS } from '../../src/backtest/engine';
 import { floatingAt } from '../../src/backtest/floating';
 import { prepareReplay } from '../../src/backtest/replay';
 import { priceAt, rateTick, tickPrice } from '../../src/domain/rates';
 import { dataset, DAY, MARKET, offerRecord, PERIOD, T0, tradeRecord } from '../fixtures';
 
-const rules = { ...DEFAULT_RULES, gas: 0 };
+const rules = { ...RIVALS.passive, capture: { buy: 0.5, sell: 0.5 }, gas: 0 };
 const offers = [offerRecord()];
 const SECONDS = 60 * DAY - 3_600;
 const rivalPrice = tickPrice(rateTick({ rate: 0.08, makerBuys: true }, SECONDS, 4));
@@ -72,6 +72,12 @@ describe('fills', () => {
     expect(run(quote(), { data }).portfolio.fills).toHaveLength(2);
     const beaten = { rivalReaction: DAY };
     expect(run(quote(), { data, rules: beaten }).portfolio.fills).toHaveLength(1);
+  });
+
+  it('wins less of a take the longer rivals have had to answer', () => {
+    const answer = { chance: 0.4, medianDelay: 3_540 };
+    const response = { buy: answer, sell: answer };
+    expect(run(quote(), { rules: { response } }).portfolio.fills[0]?.units).toBeCloseTo(400, 6);
   });
 
   it('must beat the taken price by more than rivals would answer', () => {

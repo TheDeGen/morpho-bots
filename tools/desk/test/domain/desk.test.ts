@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { DeskRules, DeskState } from '../../src/domain/desk';
 import type { DeskView, Strategy } from '../../src/domain/types';
 
-import { DEFAULT_RULES } from '../../src/backtest/engine';
+import { RIVALS } from '../../src/backtest/engine';
 import { SimulatedDesk } from '../../src/domain/desk';
 import { DAY, MARKET, marketRecord, T0 } from '../fixtures';
 
@@ -23,7 +23,7 @@ const view = (time: number): DeskView => ({
 
 const take = (t: number) => ({ t, market: MARKET, makerBuys: true, units: 100, price: 0.9 });
 
-const rules = { ...DEFAULT_RULES, requoteInterval: 300 };
+const rules = { ...RIVALS.passive, requoteInterval: 300 };
 const newDesk = (strategy: Strategy, state?: DeskState, overrides: Partial<DeskRules> = {}) =>
   new SimulatedDesk(
     strategy,
@@ -40,7 +40,7 @@ describe('SimulatedDesk', () => {
     expect(desk.publications).toBe(1);
     desk.decide(view(T0 + 600));
     expect(desk.publications).toBe(2);
-    expect(desk.portfolio.gas).toBeCloseTo(2 * DEFAULT_RULES.gas, 12);
+    expect(desk.portfolio.gas).toBeCloseTo(2 * RIVALS.passive.gas, 12);
   });
 
   it('waits between publications, however much the market moves', () => {
@@ -75,6 +75,19 @@ describe('SimulatedDesk', () => {
     }
     expect(resumed.snapshot()).toEqual(whole.snapshot());
     expect(resumed.portfolio.fills).toHaveLength(2);
+  });
+
+  it('keeps counting how long a rate has stood when it republishes the rest', () => {
+    const [second, third] = [T0 + 300, T0 + 600];
+    let units = 1_000;
+    const desk = newDesk(() => [{ market: MARKET, makerBuys: true, rate: 0.06, units }]);
+    desk.decide(view(T0));
+    units = 2_000;
+    desk.decide(view(second));
+    expect(desk.publications).toBe(2);
+    expect(desk.resting[0]).toMatchObject({ from: second + 60, since: T0 + 60 });
+    desk.offer(take(third));
+    expect(desk.resting[0]?.units).toBeLessThan(2_000);
   });
 
   it('remembers across a restart where rivals have beaten it', () => {

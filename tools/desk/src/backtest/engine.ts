@@ -6,11 +6,13 @@ import { Simulation } from './simulation';
 
 const HOUR = 3_600;
 
-/** Assumptions about execution, each a stress knob since the record can't settle them. */
-export const DEFAULT_RULES: DeskRules = {
+const NO_ANSWER = { chance: 0, medianDelay: HOUR };
+
+const PASSIVE: DeskRules = {
   capital: 10_000,
   latency: 60,
-  fillShare: 0.5,
+  capture: { buy: 0.95, sell: 0.99 },
+  response: { buy: NO_ANSWER, sell: NO_ANSWER },
   gas: 0.02,
   requoteInterval: 4 * HOUR,
   redemptionDelay: 2 * HOUR,
@@ -18,18 +20,41 @@ export const DEFAULT_RULES: DeskRules = {
   rivalReaction: 0,
 };
 
-/** The same desk against rivals that answer within the hour and leave it a tenth of each take. */
-export const CAUTIOUS_RULES: DeskRules = {
-  ...DEFAULT_RULES,
-  fillShare: 0.1,
-  rivalTicks: 1,
-  rivalReaction: HOUR,
-};
+/**
+ * How rivals might treat the desk, from the kindest case to the harshest. `measured` holds what
+ * `calibrate.ts` found from July to December 2026 for undercuts of 500 USDC or more. `active` gives
+ * every rival the habits of the most reactive one. `cautious` is harsher than anything observed, for
+ * the chance that a desk which keeps winning provokes more than a passing one did.
+ */
+export const RIVALS = {
+  passive: PASSIVE,
+  measured: {
+    ...PASSIVE,
+    response: {
+      buy: { chance: 0.05, medianDelay: HOUR },
+      sell: { chance: 0.15, medianDelay: 0.6 * HOUR },
+    },
+  },
+  active: {
+    ...PASSIVE,
+    capture: { buy: 0.85, sell: 0.9 },
+    response: {
+      buy: { chance: 0.4, medianDelay: 0.25 * HOUR },
+      sell: { chance: 0.4, medianDelay: 0.25 * HOUR },
+    },
+  },
+  cautious: {
+    ...PASSIVE,
+    capture: { buy: 0.1, sell: 0.1 },
+    rivalTicks: 1,
+    rivalReaction: HOUR,
+  },
+} satisfies Record<string, DeskRules>;
 
 /**
  * Backtests a strategy on a prepared replay.
  * @remarks The desk wins part of a recorded take only by quoting a strictly better price than the
  * offer that was taken. Its own offers never attract flow that the record doesn't show.
  */
-export const backtest = (replay: Replay, strategy: Strategy, rules: DeskRules = DEFAULT_RULES) =>
+export const backtest = (replay: Replay, strategy: Strategy, rules: DeskRules = RIVALS.measured) =>
   new Simulation(replay, strategy, rules).run(rules.capital);

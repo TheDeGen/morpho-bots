@@ -2,9 +2,11 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
-import { backtest, CAUTIOUS_RULES, DEFAULT_RULES } from './backtest/engine';
+import { measureCapture, measureResponse } from './backtest/calibrate';
+import { backtest, RIVALS } from './backtest/engine';
 import { prepareReplay } from './backtest/replay';
 import { renderReport } from './backtest/report';
+import { middleAndWorst, walkForward } from './backtest/walk-forward';
 import { collect } from './data/collect';
 import { loadDataset, saveDataset } from './data/store';
 import { DEFAULT_CONFIG, deskStrategy } from './domain/strategy';
@@ -16,21 +18,25 @@ import { renderStatus } from './paper/status';
 const USAGE = [
   'Usage:',
   '  desk collect DIRECTORY',
-  '  desk backtest DIRECTORY --from DATE --to DATE [--capital N] [--interval S] [--cautious] [--set KEY=N]',
-  '  desk paper DIRECTORY [--capital N] [--interval S] [--rounds N] [--cautious] [--set KEY=N]',
+  '  desk backtest DIRECTORY --from DATE --to DATE [--capital N] [--interval S] [--rivals CASE] [--set KEY=N]',
+  '  desk calibrate DIRECTORY',
+  '  desk evaluate DIRECTORY --from DATE --to DATE [--set KEY=N]',
+  '  desk paper DIRECTORY [--capital N] [--interval S] [--rounds N] [--rivals CASE] [--set KEY=N]',
   '  desk status DIRECTORY...',
+  'CASE is passive, measured, active or cautious.',
 ].join('\n');
 
+const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 const log = (line: string) => console.log(line);
 
 const day = z.iso.date().transform((text) => Date.parse(text) / 1000);
 const optionsSchema = z.object({
-  capital: z.coerce.number().positive().default(DEFAULT_RULES.capital),
+  capital: z.coerce.number().positive().default(RIVALS.measured.capital),
   interval: z.coerce.number().min(60).default(300),
   rounds: z.coerce.number().int().positive().optional(),
   from: day.optional(),
   to: day.optional(),
-  cautious: z.boolean().default(false),
+  rivals: z.enum(['passive', 'measured', 'active', 'cautious']).default('measured'),
   set: z.array(z.string()).default([]),
 });
 
@@ -59,7 +65,7 @@ const parse = (args: readonly string[]) => {
         rounds: text,
         from: text,
         to: text,
-        cautious: { type: 'boolean' },
+        rivals: text,
         set: { type: 'string', multiple: true },
       },
     });
@@ -71,10 +77,7 @@ const parse = (args: readonly string[]) => {
 
 type Options = z.infer<typeof optionsSchema>;
 
-const rulesOf = ({ cautious, capital }: Options) => ({
-  ...(cautious ? CAUTIOUS_RULES : DEFAULT_RULES),
-  capital,
-});
+const rulesOf = ({ rivals, capital }: Options) => ({ ...RIVALS[rivals], capital });
 
 const runBacktest = async (directory: string, options: Options) => {
   const { from: start, to, interval, capital } = options;
@@ -85,6 +88,53 @@ const runBacktest = async (directory: string, options: Options) => {
   const strategy = deskStrategy(applySettings(options.set));
   const result = backtest(replay, strategy, rulesOf(options));
   log(renderReport(result, { start, end, capital }));
+};
+
+const runCalibrate = async (directory: string) => {
+  const dataset = await loadDataset(directory);
+  const capture = measureCapture(dataset);
+  for (const side of ['buy', 'sell'] as const) {
+    const { won, missed } = capture[side];
+    log(
+      `${side}: the best live offer won ${percent(won / (won + missed))} of ${Math.round(won + missed)} USDC`,
+    );
+    const minimumSize = 500;
+    const responses = measureResponse(dataset, { makerBuys: side === 'buy', minimumSize });
+    const volume = (maker: string) => capture.makers.get(`${maker}:${side}`)?.won ?? 0;
+    const largest = [...responses].toSorted(([left], [right]) => volume(right) - volume(left));
+    for (const [maker, seen] of largest.slice(0, 5))
+      log(
+        `  ${maker} beaten ${seen.beaten} times, answered ${percent(seen.answered / seen.beaten)} (moved anyway ${percent(seen.movedAnyway / Math.max(1, seen.controls))}), half within ${seen.medianDelay} s`,
+      );
+  }
+};
+
+/** Compares the given settings with the defaults, fold by fold, under each rival case. */
+const runEvaluate = async (directory: string, options: Options) => {
+  const { from: start, to, capital } = options;
+  if (start === undefined || to === undefined) throw new DeskUsageError(USAGE);
+  const dataset = await loadDataset(directory);
+  const period = { start, end: Math.min(to, dataset.asOf), interval: 900, unreplacedLife: 3_600 };
+  const replay = prepareReplay(dataset, period);
+  const variants = [
+    { name: 'current', strategy: deskStrategy(DEFAULT_CONFIG) },
+    ...(options.set.length === 0
+      ? []
+      : [{ name: 'candidate', strategy: deskStrategy(applySettings(options.set)) }]),
+  ];
+  log('Yearly return above Blue, over two-week periods after six weeks of training');
+  for (const [name, rules] of Object.entries(RIVALS)) {
+    const settings = { rules: { ...rules, capital }, training: 42, test: 14 };
+    const folds = walkForward(replay, variants, settings);
+    for (const [index, variant] of variants.entries()) {
+      const values = folds.map((fold) => fold.excess[index]!);
+      const { middle, worst } = middleAndWorst(values);
+      const each = values.map((value) => percent(value)).join(' ');
+      log(
+        `${name}, ${variant.name}: middle ${percent(middle)}, worst ${percent(worst)}  [${each}]`,
+      );
+    }
+  }
 };
 
 const runPaper = (directory: string, options: Options) => {
@@ -112,6 +162,10 @@ export const runCli = async (args: readonly string[]) => {
     await saveDataset(directory, await collect(log));
   } else if (command === 'backtest') {
     await runBacktest(directory, options);
+  } else if (command === 'calibrate') {
+    await runCalibrate(directory);
+  } else if (command === 'evaluate') {
+    await runEvaluate(directory, options);
   } else if (command === 'paper') {
     await runPaper(directory, options);
   } else if (command === 'status') {

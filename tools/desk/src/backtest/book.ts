@@ -1,4 +1,4 @@
-import type { Hex } from 'viem';
+import type { Address, Hex } from 'viem';
 
 import type { Dataset, MarketRecord, TradeRecord } from '../data/types';
 import type { Funding } from './funding';
@@ -9,10 +9,10 @@ import { inferFunding } from './funding';
 import { sideKey, withEnds } from './offers';
 
 /** The Router lists no smaller offer, in USDC. */
-const MINIMUM_OFFER = 10;
+export const MINIMUM_OFFER = 10;
 
 /** One offer a taker could have reached. */
-type Quote = { tick: number; units: number };
+type Quote = { tick: number; units: number; maker: Address };
 
 /** The public offer book of every Market, replayed forward in time. */
 export class HistoricalBook {
@@ -59,12 +59,17 @@ export class HistoricalBook {
     );
   }
 
+  /** The side's best takeable offer. */
+  leader(market: Hex, makerBuys: boolean) {
+    let best: Quote | undefined;
+    for (const quote of this.#takeable(market, makerBuys))
+      if (!best || (makerBuys ? quote.tick > best.tick : quote.tick < best.tick)) best = quote;
+    return best;
+  }
+
   /** The tick of the side's best takeable offer. */
   best(market: Hex, makerBuys: boolean) {
-    let best: number | undefined;
-    for (const { tick } of this.#takeable(market, makerBuys))
-      if (best === undefined || (makerBuys ? tick > best : tick < best)) best = tick;
-    return best;
+    return this.leader(market, makerBuys)?.tick;
   }
 
   *#takeable(id: Hex, makerBuys: boolean): Generator<Quote> {
@@ -86,7 +91,7 @@ export class HistoricalBook {
           : rateTick({ rate: offer.rate, makerBuys }, seconds, market.tickGranularity);
       const price = tickPrice(tick);
       const units = offer.capInAssets ? left / price : left;
-      if (units * price >= MINIMUM_OFFER) yield { tick, units };
+      if (units * price >= MINIMUM_OFFER) yield { tick, units, maker: offer.maker };
     }
   }
 }
