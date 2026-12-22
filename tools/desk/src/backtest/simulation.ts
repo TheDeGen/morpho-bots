@@ -1,7 +1,7 @@
 import type { DeskView, MarketRecord, Strategy } from '@repo/fixed-income';
 import type { Hex } from 'viem';
 
-import { FlowMemory, marketViewOf, priceAt, tickPrice } from '@repo/fixed-income';
+import { FlowMemory, RepaidCash, marketViewOf, priceAt, tickPrice } from '@repo/fixed-income';
 
 import type { DeskRules } from '../domain/desk';
 import type { Portfolio } from '../domain/portfolio';
@@ -32,7 +32,10 @@ export class Simulation {
   readonly #desk: SimulatedDesk;
   readonly #markets: ReadonlyMap<Hex, MarketRecord>;
   readonly #memory = new FlowMemory();
+  /** Repaid cash as recorded, less what the desk withdrew, which later lenders then lack. */
+  readonly #cash = new RepaidCash();
   #nextTake = 0;
+  #nextMove = 0;
 
   constructor(replay: Replay, strategy: Strategy, rules: DeskRules) {
     const { start, markets } = replay;
@@ -49,6 +52,7 @@ export class Simulation {
     for (let time = start; time < end; time += interval) {
       this.#play(time);
       this.#settle(time);
+      this.#redeem(time);
       this.#desk.decide(this.#view(time));
       if (time < day) continue;
       curve.push({ t: time, equity: portfolio.equity, lent: portfolio.lent });
@@ -73,6 +77,14 @@ export class Simulation {
       this.#desk.offer(take);
       this.#memory.observe(take, this.#markets.get(take.market)!.maturity - take.t);
     }
+  }
+
+  #redeem(time: number) {
+    const { cash } = this.#replay;
+    for (; this.#nextMove < cash.length && cash[this.#nextMove]!.t < time; this.#nextMove += 1)
+      this.#cash.observe(cash[this.#nextMove]!);
+    for (const { market, units } of this.#desk.redeemEarly((id) => this.#cash.at(id)))
+      this.#cash.observe({ market, units: -units });
   }
 
   #settle(time: number) {
@@ -101,6 +113,7 @@ export class Simulation {
             position: portfolio.position(market.id),
             best: this.#replay.best(market.id, time),
             memory: this.#memory,
+            redeemable: this.#cash.at(market.id),
           }),
         ),
     };

@@ -22,8 +22,12 @@ export type PortfolioState = {
   interest: number;
   carry: number;
   resaleGain: number;
+  /** Absent in a state saved before the desk redeemed early. */
+  redemptionGain?: number;
   badDebt: number;
   gas: number;
+  /** Profit by Market, absent in a state saved before the desk tracked it. */
+  profits?: readonly (readonly [Hex, number])[];
   fills: readonly Fill[];
   positions: readonly (readonly [Hex, Position])[];
 };
@@ -37,10 +41,13 @@ export class Portfolio {
   carry = 0;
   /** Resale proceeds above the loans' accrued value. */
   resaleGain = 0;
+  /** Par above accrued value, on loans redeemed for cash that borrowers repaid early. */
+  redemptionGain = 0;
   badDebt = 0;
   gas = 0;
   readonly fills: Fill[] = [];
   readonly #positions = new Map<Hex, Position>();
+  readonly #profits = new Map<Hex, number>();
 
   constructor(cash: number) {
     this.cash = cash;
@@ -48,17 +55,29 @@ export class Portfolio {
 
   static restore(state: PortfolioState) {
     const portfolio = new Portfolio(state.cash);
-    const { interest, carry, resaleGain, badDebt, gas } = state;
-    Object.assign(portfolio, { interest, carry, resaleGain, badDebt, gas });
+    const { interest, carry, resaleGain, redemptionGain = 0, badDebt, gas } = state;
+    Object.assign(portfolio, { interest, carry, resaleGain, redemptionGain, badDebt, gas });
     portfolio.fills.push(...state.fills);
+    for (const [market, profit] of state.profits ?? []) portfolio.#profits.set(market, profit);
     for (const [market, position] of state.positions) portfolio.#positions.set(market, position);
     return portfolio;
   }
 
   snapshot(): PortfolioState {
-    const { cash, interest, carry, resaleGain, badDebt, gas } = this;
+    const { cash, interest, carry, resaleGain, redemptionGain, badDebt, gas } = this;
     const [fills, positions] = [[...this.fills], [...this.#positions]];
-    return { cash, interest, carry, resaleGain, badDebt, gas, fills, positions };
+    return {
+      cash,
+      interest,
+      carry,
+      resaleGain,
+      redemptionGain,
+      badDebt,
+      gas,
+      profits: [...this.#profits],
+      fills,
+      positions,
+    };
   }
 
   position(market: Hex) {
@@ -94,6 +113,7 @@ export class Portfolio {
     const earned = (held.units - held.value) * Math.min(1, seconds / remaining);
     this.#positions.set(market, { units: held.units, value: held.value + earned });
     this.carry += earned;
+    this.#earn(market, earned);
   }
 
   buy(fill: Omit<Fill, 'makerBuys' | 'realized'>) {
@@ -119,6 +139,11 @@ export class Portfolio {
     this.#reduce({ t, market, units, assets: units });
   }
 
+  /** Redeems part of a loan at par before maturity. */
+  redeemEarly(market: Hex, t: number, units: number) {
+    this.redemptionGain += this.#reduce({ t, market, units, assets: units });
+  }
+
   /** Writes a market's credit down by the share of its units a liquidation left unpaid. */
   slash(market: Hex, share: number) {
     const held = this.position(market);
@@ -126,11 +151,16 @@ export class Portfolio {
     const written = held.value * share;
     this.#positions.set(market, { units: held.units - lost, value: held.value - written });
     this.badDebt += written;
+    this.#earn(market, -written);
   }
 
   spendGas(amount: number) {
     this.cash -= amount;
     this.gas += amount;
+  }
+
+  #earn(market: Hex, amount: number) {
+    this.#profits.set(market, (this.#profits.get(market) ?? 0) + amount);
   }
 
   #reduce(fill: { t: number; market: Hex; units: number; assets: number }) {
@@ -140,6 +170,7 @@ export class Portfolio {
     if (units < 1e-9) this.#positions.delete(fill.market);
     else this.#positions.set(fill.market, { units, value: held.value - value });
     this.cash += fill.assets;
+    this.#earn(fill.market, fill.assets - value);
     return fill.assets - value;
   }
 }

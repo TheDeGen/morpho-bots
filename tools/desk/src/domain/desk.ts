@@ -39,6 +39,8 @@ type LiveQuote = DeskQuote & {
   since?: number;
 };
 
+type Contest = { taken: number; won: number };
+
 /** A simulated desk as plain data, to save between runs. */
 export type DeskState = {
   time: number;
@@ -49,12 +51,17 @@ export type DeskState = {
   /** When each Market side stops counting as lost to rivals. */
   beaten: readonly (readonly [string, number])[];
   live: readonly LiveQuote[];
+  /** Dollars taken where the desk had an offer, and its part, absent in an older state. */
+  contest?: Contest;
 };
 
 /** Size drift, as a share, that isn't worth paying to republish. */
 const SIZE_TOLERANCE = 0.2;
 /** Rate drift, as a share, that isn't worth it either: under a third of a price tick. */
 const RATE_TOLERANCE = 0.006;
+
+/** Smallest loan worth paying gas to redeem early, in USDC. */
+const MINIMUM_REDEMPTION = 10;
 
 /** Prices closer than this are equal: takes round assets to whole USDC units. */
 const SAME = 1e-7;
@@ -89,6 +96,7 @@ export class SimulatedDesk {
   readonly #rules: DeskRules;
   readonly #markets: ReadonlyMap<Hex, LoanMarket>;
   readonly #beaten: Map<string, number>;
+  readonly #contest: Contest;
   #live: LiveQuote[] = [];
   #time: number;
   #published: number | undefined;
@@ -103,6 +111,7 @@ export class SimulatedDesk {
     if (state) this.#live = state.live.map((quote) => ({ ...quote }));
     this.publications = state?.publications ?? 0;
     this.#published = state?.published;
+    this.#contest = { taken: 0, won: 0, ...state?.contest };
     this.#beaten = new Map(state?.beaten);
     this.#strategy = strategy;
     this.#rules = rules;
@@ -123,6 +132,7 @@ export class SimulatedDesk {
       portfolio,
       beaten: [...this.#beaten].filter(([, until]) => until > this.#time),
       live: this.#live,
+      contest: this.#contest,
     };
   }
 
@@ -141,6 +151,20 @@ export class SimulatedDesk {
       if (maturity + this.#rules.redemptionDelay <= time) this.portfolio.redeem(id, time);
     }
     this.#time = time;
+  }
+
+  /** Redeems loans at par as far as repaid cash allows, and returns what it withdrew. */
+  redeemEarly(redeemable: (market: Hex) => number) {
+    const withdrawn: { market: Hex; units: number }[] = [];
+    for (const [market, { units: held }] of this.portfolio.positions) {
+      const units = Math.min(held, redeemable(market));
+      if (units >= MINIMUM_REDEMPTION) withdrawn.push({ market, units });
+    }
+    for (const { market, units } of withdrawn) {
+      this.portfolio.redeemEarly(market, this.#time, units);
+      this.portfolio.spendGas(this.#rules.gas);
+    }
+    return withdrawn;
   }
 
   /** Replaces the resting quotes with the strategy's, unless they barely changed or are too new. */
@@ -167,7 +191,6 @@ export class SimulatedDesk {
   /** Fills the desk's share of a take it would have won, at the desk's own price. */
   offer(take: PublicTake) {
     const key = `${take.market}:${take.makerBuys}`;
-    if ((this.#beaten.get(key) ?? 0) > take.t) return;
     const quote = this.#live.find(
       (item) =>
         item.market === take.market &&
@@ -177,6 +200,8 @@ export class SimulatedDesk {
     );
     const market = this.#markets.get(take.market);
     if (!quote || !market) return;
+    this.#contest.taken += take.units * take.price;
+    if ((this.#beaten.get(key) ?? 0) > take.t) return;
     const tick = rateTick(quote, market.maturity - take.t, market.tickGranularity);
     const price = tickPrice(tick);
     const answer = this.#rules.rivalTicks * market.tickGranularity;
@@ -191,6 +216,7 @@ export class SimulatedDesk {
     const units = Math.min(take.units * share, quote.units, affordable);
     if (units * price < 0.01) return;
     quote.units -= units;
+    this.#contest.won += units * price;
     const fill = { t: take.t, market: take.market, units, assets: units * price };
     if (take.makerBuys) this.portfolio.buy(fill);
     else this.portfolio.sell(fill);

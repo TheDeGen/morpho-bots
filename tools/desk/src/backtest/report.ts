@@ -40,7 +40,7 @@ const dollars = (value: number) => `$${value.toFixed(2)}`;
 /** Renders one backtest for the terminal. */
 export const renderReport = (result: BacktestResult, period: Period) => {
   const figures = summarize(result, period);
-  const { interest, carry, resaleGain, badDebt, gas } = result.portfolio;
+  const { interest, carry, resaleGain, redemptionGain, badDebt, gas } = result.portfolio;
   return [
     `Annual return       ${percent(figures.rate)} (Blue alone: ${percent(figures.blueRate)})`,
     `If sold at the end  ${percent(figures.exitRate)}`,
@@ -48,6 +48,7 @@ export const renderReport = (result: BacktestResult, period: Period) => {
     `  Blue yield        ${dollars(interest)}`,
     `  Loan interest     ${dollars(carry)}`,
     `  Resale gains      ${dollars(resaleGain)}`,
+    `  Early redemptions ${dollars(redemptionGain)}`,
     `  Bad debt          ${dollars(badDebt)}`,
     `  Gas               ${dollars(gas)} for ${result.publications} publications`,
     `Lent, then resold   ${dollars(figures.lent)}, ${dollars(figures.resold)}`,

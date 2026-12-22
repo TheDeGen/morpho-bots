@@ -79,6 +79,19 @@ describe('status', () => {
     expect(figures.blueRate).toBeCloseTo(0.04, 12);
   });
 
+  it('says how often the desk wins, what a rate rise costs, and where profit came from', () => {
+    const { desk } = saved;
+    const portfolio = { ...desk.portfolio, redemptionGain: 3, profits: [[MARKET, 12]] as const };
+    const busy = { ...saved, desk: { ...desk, portfolio, contest: { taken: 400, won: 100 } } };
+    const figures = paperFigures(busy);
+    expect(figures.winRate).toBe(0.25);
+    expect(figures.rateRisk).toBeCloseTo((510 * 23.5) / 365 / 100, 9);
+    const text = renderStatus('normal', busy, desk.time);
+    expect(text).toContain('won 25.00% of what was taken');
+    expect(text).toContain('$3.00 early redemptions');
+    expect(text).toContain('earned $12.00');
+  });
+
   it('warns once the desk has been silent for an hour', () => {
     const { time } = saved.desk;
     expect(renderStatus('normal', saved, time + 600)).not.toContain('NOT UPDATING');

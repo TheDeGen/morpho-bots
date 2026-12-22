@@ -6,7 +6,7 @@ import type { Dataset } from './types';
 
 import { DeskDatasetError } from '../errors';
 
-const PARTS = ['markets', 'trades', 'offers', 'badDebt', 'blue'] as const;
+const PARTS = ['markets', 'trades', 'offers', 'badDebt', 'cash', 'blue'] as const;
 
 const partFile = (directory: string, part: string) => path.join(directory, `${part}.ndjson.gz`);
 
@@ -39,14 +39,15 @@ export const loadDataset = async (directory: string): Promise<Dataset> => {
       asOf: number;
       unread: Dataset['unread'];
     };
-    const [markets, trades, offers, badDebt, blue] = await Promise.all([
+    const [markets, trades, offers, badDebt, cash, blue] = await Promise.all([
       readPart<Dataset['markets'][number]>(directory, 'markets'),
       readPart<Dataset['trades'][number]>(directory, 'trades'),
       readPart<Dataset['offers'][number]>(directory, 'offers'),
       readPart<Dataset['badDebt'][number]>(directory, 'badDebt'),
+      readPart<Dataset['cash'][number]>(directory, 'cash'),
       readPart<Dataset['blue'][number]>(directory, 'blue'),
     ]);
-    return { ...meta, markets, trades, offers, badDebt, blue };
+    return { ...meta, markets, trades, offers, badDebt, cash, blue };
   } catch (error) {
     throw new DeskDatasetError(`no readable dataset in ${directory}; run collect first`, {
       cause: error,

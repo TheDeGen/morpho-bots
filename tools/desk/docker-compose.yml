@@ -1,6 +1,7 @@
-# Runs two paper desks side by side: `normal` assumes that rivals ignore the desk, `cautious` that
-# they answer it and leave it a tenth of each take. The truth should lie between them. Neither holds
-# a key, and neither needs any setting. DESK_CAPITAL changes the starting USDC of a new desk.
+# Runs three paper desks side by side. `normal` expects rivals to act as measured, `cautious` that they
+# answer quickly and leave it a tenth of each take; the truth should lie between them. `baseline` runs
+# the desk's first strategy, which `normal` has to beat. None holds a key or needs any setting.
+# DESK_CAPITAL changes the starting USDC of a new desk.
 x-desk: &desk
   image: morpho-desk
   build:
@@ -24,6 +25,11 @@ services:
     <<: *desk
     command:
       ['paper', '/state/cautious', '--rivals', 'cautious', '--capital', '${DESK_CAPITAL:-10000}']
+
+  baseline:
+    <<: *desk
+    command:
+      ['paper', '/state/baseline', '--strategy', 'baseline', '--capital', '${DESK_CAPITAL:-10000}']
 
 volumes:
   state:

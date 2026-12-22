@@ -1,4 +1,4 @@
-import type { FlowState, MarketRecord } from '@repo/fixed-income';
+import type { FlowState, MarketRecord, RepaidCashState } from '@repo/fixed-income';
 
 import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -42,6 +42,8 @@ export type Saved = {
   finds?: readonly Find[];
   /** Recent flow, absent in a state saved before the desk kept it. */
   flow?: FlowState;
+  /** Repaid cash, absent in a state saved before the desk redeemed early. */
+  cash?: RepaidCashState;
   /** Markets the desk has seen, so that a loan outlives its Market's listing. */
   markets: readonly MarketRecord[];
 };

@@ -10,6 +10,7 @@ import {
   mapConcurrent,
   readAll,
   readBlueRates,
+  readCashMoves,
   readMarkets,
   readPage,
   takeSchema,
@@ -155,7 +156,7 @@ const readMakers = async (
 };
 
 /**
- * Records the venue's whole history from the public API: Markets, takes, bad debt, Blue's rate, and
+ * Records the venue's whole history from the public API: Markets, takes, bad debt, repaid cash, Blue's rate, and
  * every offer of each maker that ever traded.
  * @remarks A maker that never traded is absent, so the rebuilt book can miss its offers.
  */
@@ -166,11 +167,12 @@ export const collect = async (log: (line: string) => void): Promise<Dataset> => 
     const path = `/v0/midnight/markets/${market.id}/transactions`;
     const query = { limit: 1000, created_at_lte: asOf };
     const takes = await readAll(path, takeSchema, { ...query, event_types: TAKE_EVENTS });
-    const losses =
-      takes.length === 0
-        ? []
-        : await readAll(path, lossSchema, { ...query, event_types: LOSS_EVENTS });
-    return { takes, losses };
+    if (takes.length === 0) return { takes, losses: [], cash: [] };
+    const [losses, cash] = await Promise.all([
+      readAll(path, lossSchema, { ...query, event_types: LOSS_EVENTS }),
+      readCashMoves([market], 0, asOf + 1),
+    ]);
+    return { takes, losses, cash };
   });
   const trades = tradesOf(history.flatMap((market) => market.takes));
   const badDebt = history
@@ -181,6 +183,7 @@ export const collect = async (log: (line: string) => void): Promise<Dataset> => 
       market: loss.market_id,
       units: loss.data.bad_debt / USDC,
     }));
+  const cash = history.flatMap((market) => market.cash).toSorted((left, right) => left.t - right.t);
   log(`${markets.length} markets, ${trades.length} trades`);
   const makers = [...new Set(trades.map((trade) => trade.maker))];
   const { offers, unread } = await readMakers(makers, asOf, log);
@@ -190,5 +193,5 @@ export const collect = async (log: (line: string) => void): Promise<Dataset> => 
   ]);
   const firstRecent = recent[0]?.t ?? Number.POSITIVE_INFINITY;
   const blue = [...inception.filter((point) => point.t < firstRecent), ...recent];
-  return { asOf, unread, markets, trades, offers, badDebt, blue };
+  return { asOf, unread, markets, trades, offers, badDebt, cash, blue };
 };

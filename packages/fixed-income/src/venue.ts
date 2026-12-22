@@ -3,7 +3,7 @@ import type { Address, Hex } from 'viem';
 import { getAddress, isAddress, isAddressEqual, isHex } from 'viem';
 import { z } from 'zod';
 
-import type { MarketRecord, PublicTake, TradeRecord } from './types';
+import type { CashMove, MarketRecord, PublicTake, TradeRecord } from './types';
 
 import { mapConcurrent, readAll, readApi } from './api';
 import { MorphoApiError } from './errors';
@@ -153,6 +153,39 @@ export const readFloating = async () => {
   if (!latest) throw new MorphoApiError('Blue APY history', 'no observations');
   const total = points.reduce((sum, point) => sum + point.supplyApy, 0);
   return { floatingRate: latest.supplyApy, floatingAverage: total / points.length };
+};
+
+/** Whatever moves a Market's repaid cash. */
+export const CASH_EVENTS =
+  'exit_borrow_primary,exit_lend_primary,partial_liquidation,full_liquidation';
+
+export const cashSchema = z
+  .object({
+    market_id: hexSchema,
+    event_type: z.string(),
+    created_at: z.number(),
+    data: z.object({ units: amount.optional(), repaid_units: amount.optional() }),
+  })
+  .transform(({ market_id: market, event_type: type, created_at: t, data }): CashMove => {
+    const units = (data.units ?? data.repaid_units ?? 0) / USDC;
+    return { t, market, units: type === 'exit_lend_primary' ? -units : units };
+  });
+
+/** Repayments into Markets and withdrawals from them in `[from, until)`. */
+export const readCashMoves = async (
+  markets: readonly Pick<MarketRecord, 'id'>[],
+  from: number,
+  until: number,
+): Promise<CashMove[]> => {
+  const moves = await mapConcurrent(markets, 8, ({ id }) =>
+    readAll(`/v0/midnight/markets/${id}/transactions`, cashSchema, {
+      limit: 1000,
+      event_types: CASH_EVENTS,
+      created_at_gte: from,
+      created_at_lte: until - 1,
+    }),
+  );
+  return moves.flat();
 };
 
 const positionSchema = z.object({ market_id: hexSchema, credit: amount });

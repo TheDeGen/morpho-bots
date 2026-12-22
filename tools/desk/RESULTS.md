@@ -61,6 +61,35 @@ and 25.3%. The large ones, from late October on, are when lenders began to buy l
 - **Taking other makers' offers.** The rebuilt books hold apparent bargains, but also books crossed for
   hundreds of hours, which live ones never are. The data can't test this. Live journals can.
 
+## Redeeming early
+
+When borrowers repay before maturity, their cash waits in the Market, and any lender there can redeem
+a loan at par for it. On 22 December the busiest Market held 162,000 USDC this way. The desk now
+redeems whatever it can, and lends at any discount above 0.1% where a whole offer is covered.
+
+| Rivals     | Without, middle | worst | With, middle | worst |
+| ---------- | --------------- | ----- | ------------ | ----- |
+| `passive`  | 5.7%            | 1.0%  | 40.4%        | 4.6%  |
+| `measured` | 5.4%            | 1.0%  | 39.7%        | 4.6%  |
+| `active`   | 4.3%            | 0.8%  | 35.6%        | 3.8%  |
+| `cautious` | 1.2%            | -0.2% | 11.2%        | 0.6%  |
+
+- **The cash is really there.** Repayments less withdrawals on record match the contract's own balance
+  in all 1,335 Markets.
+- **It is a small part of a small prize.** Redeeming made the desk about 930 USDC over the eight
+  periods. Real accounts made about 24,000 the same way, half of it one large lender's. It won't grow
+  with more capital.
+- **It holds up if others are quicker.** With repaid cash reaching the desk an hour late the middle is
+  36.8%, six hours late 30.0%, and with a tenth of it never reachable 30.0%. In the `cautious` case
+  these are 6.1, 5.7 and 7.2%.
+- **It depends on borrowers repaying early and lenders leaving the cash there.** At least seven
+  accounts already redeem within the hour, and more will. Expect this gain to shrink.
+
+Requoting hourly instead of every four hours was tried again on top of this. It helped under `measured`
+rivals and hurt in the `cautious` case, so it was dropped again.
+
+## How far to trust this
+
 These eight periods were used to choose among roughly 150 settings, so expect less than they show. The
 held-back data is the fair test.
 

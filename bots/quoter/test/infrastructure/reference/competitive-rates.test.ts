@@ -43,6 +43,7 @@ const setUp = (overrides: Partial<CompetitiveReader> = {}) => {
       windows.push([from, until]);
       return [];
     },
+    cash: async () => [],
     floating: async () => floating,
     book: async () => [offer(rival, true, 0.08), offer(rival, false, 0.02)],
     credit: async () => new Map(),
@@ -152,6 +153,18 @@ describe('createCompetitiveRates', () => {
     await expect(read()).rejects.toThrow('down');
     await read();
     expect(windows).toEqual([windows[0], windows[0]]);
+  });
+
+  test('lends below the rate Blue pays where a loan can be redeemed at once', async () => {
+    const book = async () => [offer(rival, true, 0.03)];
+    const cash = async () => [
+      { t: NOW - DAY, market: marketId, units: 60_000 },
+      { t: NOW - HOUR, market: marketId, units: -50_000 },
+    ];
+    const alone = await setUp({ book }).read();
+    const covered = await setUp({ book, cash }).read();
+    expect(alone.sideRates!.higherRateBps).toBeGreaterThan(450n);
+    expect(covered.sideRates!.higherRateBps).toBeLessThan(floating.floatingRate * 10_000);
   });
 
   test('rejects a market the API does not list', async () => {

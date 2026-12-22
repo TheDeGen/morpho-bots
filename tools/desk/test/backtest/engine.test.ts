@@ -159,3 +159,31 @@ describe('the information a strategy sees', () => {
     expect(floatingAt(blue, T0, 30)).toEqual({ latest: 0.04, average: 0.03 });
   });
 });
+
+describe('early redemption', () => {
+  const price = tickPrice(rateTick({ rate: 0.07, makerBuys: true }, SECONDS, 4));
+  const repaid = (t: number, units: number) => ({ t, market: MARKET, units });
+  const redeemed = (...cash: ReturnType<typeof repaid>[]) =>
+    run(quote(), { data: { offers, trades, cash } }).portfolio;
+
+  it('turns a loan into cash at par once borrowers repaid enough', () => {
+    const portfolio = redeemed(repaid(T0 - DAY, 9_000), repaid(T0 - 60, -8_000));
+    expect(portfolio.redemptionGain).toBeGreaterThan(portfolio.carry);
+    expect(portfolio.redemptionGain + portfolio.carry).toBeCloseTo(500 * (1 - price), 9);
+    expect(portfolio.positions.size).toBe(0);
+  });
+
+  it('redeems no more than was repaid by then', () => {
+    expect(redeemed(repaid(T0 - DAY, 200)).position(MARKET).units).toBeCloseTo(300, 9);
+    expect(redeemed(repaid(PERIOD.end + 1, 9_000)).redemptionGain).toBe(0);
+  });
+
+  it('leaves lenders on record nothing it already withdrew', () => {
+    const portfolio = redeemed(
+      repaid(T0 - DAY, 200),
+      repaid(T0 + 2 * DAY, -200),
+      repaid(T0 + 3 * DAY, 250),
+    );
+    expect(portfolio.position(MARKET).units).toBeCloseTo(250, 9);
+  });
+});

@@ -9,10 +9,11 @@ export const marketViewOf = (
     position: Position;
     best: { bestBidTick?: number; bestAskTick?: number };
     memory: FlowMemory;
+    redeemable?: number;
   },
 ): MarketView => {
   const { id, maturity, tickGranularity } = market;
-  const { position, memory } = seen;
+  const { position, memory, redeemable } = seen;
   const { bestBidTick, bestAskTick } = seen.best;
   const resale = memory.at(id, false, time);
   return {
@@ -23,5 +24,6 @@ export const marketViewOf = (
     ...(bestBidTick === undefined ? {} : { bestBidTick }),
     ...(bestAskTick === undefined ? {} : { bestAskTick }),
     ...(resale ? { resale } : {}),
+    ...(redeemable === undefined ? {} : { redeemable }),
   };
 };

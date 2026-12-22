@@ -62,6 +62,7 @@ export const dataset = (overrides: Partial<Dataset> = {}): Dataset => ({
   markets: [marketRecord()],
   trades: [],
   offers: [],
+  cash: [],
   badDebt: [],
   blue: [{ t: T0 - 40 * DAY, supplyApy: 0.04 }],
   ...overrides,

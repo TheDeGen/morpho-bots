@@ -4,9 +4,11 @@ import type { Hex } from 'viem';
 import {
   FlowMemory,
   MorphoApiError,
+  RepaidCash,
   deskStrategy,
   fairRate,
   marketViewOf,
+  readCashMoves,
   readFloating,
   readTakes,
 } from '@repo/fixed-income';
@@ -42,10 +44,15 @@ type PaperOptions = {
 
 const viewOf = (
   desk: SimulatedDesk,
-  market: { open: readonly MarketRecord[]; books: readonly ScannedBook[]; memory: FlowMemory },
+  market: {
+    open: readonly MarketRecord[];
+    books: readonly ScannedBook[];
+    memory: FlowMemory;
+    cash: RepaidCash;
+  },
   floating: Pick<DeskView, 'floatingRate' | 'floatingAverage'>,
 ): DeskView => {
-  const { memory } = market;
+  const { memory, cash } = market;
   const books = new Map(market.books.map((book) => [book.market, book]));
   const { portfolio, time } = desk;
   const bestIn = (market: Hex) => {
@@ -65,6 +72,7 @@ const viewOf = (
         position: portfolio.position(record.id),
         best: bestIn(record.id),
         memory,
+        redeemable: cash.at(record.id),
       }),
     ),
   };
@@ -95,6 +103,27 @@ const startOf = (saved: Saved | undefined, now: number, capital: number) => ({
   publications: saved?.desk.publications ?? 0,
 });
 
+/** Brings repaid cash up to `now`, reading the whole history of a Market not seen before. */
+const cashAt = async (
+  saved: Saved | undefined,
+  markets: readonly MarketRecord[],
+  now: number,
+): Promise<RepaidCash> => {
+  const cash = new RepaidCash(saved?.cash);
+  const lent = markets.filter((market) => market.totalUnits > 0);
+  const [known, unknown] = [
+    lent.filter((market) => cash.knows(market.id)),
+    lent.filter((market) => !cash.knows(market.id)),
+  ];
+  const moves = await Promise.all([
+    saved && now > saved.desk.time ? readCashMoves(known, saved.desk.time, now) : [],
+    readCashMoves(unknown, 0, now),
+  ]);
+  for (const move of moves.flat()) cash.observe(move);
+  for (const { id } of unknown) cash.observe({ market: id, units: 0 });
+  return cash;
+};
+
 /** One decision: bring the desk up to date with real takes, then requote against real books. */
 const playRound = async (saved: Saved | undefined, options: PaperOptions): Promise<Saved> => {
   const now = Math.floor(Date.now() / 1000) - SETTLE_SECONDS;
@@ -114,14 +143,19 @@ const playRound = async (saved: Saved | undefined, options: PaperOptions): Promi
   const memory = new FlowMemory(saved?.flow);
   const from = saved?.flow ? desk.time : now - MEMORY_SECONDS;
   const before = desk.portfolio.fills.length;
-  const takes = now > from ? await readTakes([...known.values()], from, now) : [];
+  const [takes, cash] = await Promise.all([
+    now > from ? readTakes([...known.values()], from, now) : [],
+    cashAt(saved, open, now),
+  ]);
   for (const take of takes) {
     if (take.t >= desk.time) desk.offer(take);
     memory.observe(take, known.get(take.market)!.maturity - take.t);
   }
   const elapsed = now - desk.time;
   desk.settle(now, floating.floatingRate);
-  desk.decide(viewOf(desk, { open, books, memory }, floating));
+  for (const { market, units } of desk.redeemEarly((id) => cash.at(id)))
+    cash.observe({ market, units: -units });
+  desk.decide(viewOf(desk, { open, books, memory, cash }, floating));
   const growth = (1 + floating.floatingRate) ** (elapsed / 31_536_000);
   const benchmark = start.benchmark * growth;
   const isNew = desk.publications !== start.publications;
@@ -148,6 +182,7 @@ const playRound = async (saved: Saved | undefined, options: PaperOptions): Promi
     benchmark,
     desk: desk.snapshot(),
     flow: memory.snapshot(),
+    cash: cash.snapshot(),
     finds,
     markets,
   };

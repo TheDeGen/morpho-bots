@@ -24,6 +24,8 @@ export type Replay = {
   flow: readonly PublicTake[];
   blue: Dataset['blue'];
   badDebt: Dataset['badDebt'];
+  /** Every repayment and withdrawal since the venue opened, oldest first. */
+  cash: Dataset['cash'];
   /** The best rival ticks seen at `time`, absent where that side was empty. */
   best: (market: Hex, time: number) => { bestBidTick?: number; bestAskTick?: number };
 };
@@ -91,8 +93,8 @@ export const prepareReplay = (
       ...(ask === EMPTY ? {} : { bestAskTick: ask }),
     };
   };
-  const { blue, badDebt } = dataset;
-  return { start, end, interval, markets, flow, blue, badDebt, best };
+  const { blue, badDebt, cash } = dataset;
+  return { start, end, interval, markets, flow, blue, badDebt, cash, best };
 };
 
 /** The part of a replay between two times, which shares its book. */

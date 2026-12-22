@@ -55,6 +55,20 @@ describe('lending', () => {
     expect(takenAt(buy)).toBeGreaterThanOrEqual(minimum - 1e-9);
   });
 
+  it('follows rivals below the minimum where a whole offer could be redeemed at par', () => {
+    const bestBidTick = tickOf(0.01, true);
+    const covered = marketView({ bestBidTick, redeemable: CONFIG.maximumOffer });
+    expect(rateTick(quotes(covered).buy!, SECONDS, 4)).toBe(bestBidTick + IMPROVEMENT);
+    const short = marketView({ bestBidTick, redeemable: CONFIG.maximumOffer - 1 });
+    expect(takenAt(quotes(short).buy)).toBeGreaterThanOrEqual(minimum - 1e-9);
+  });
+
+  it('keeps a discount worth the gas on a loan it would redeem at par', () => {
+    const covered = marketView({ bestBidTick: 6_720, redeemable: 1e6 });
+    const price = tickPrice(rateTick(quotes(covered).buy!, SECONDS, 4));
+    expect(price).toBeLessThanOrEqual(1 - CONFIG.redemptionEdge + 1e-9);
+  });
+
   it('asks the uncontested markup when nobody else bids', () => {
     const { buy } = quotes(marketView());
     expect(takenAt(buy)).toBeGreaterThanOrEqual(minimum + CONFIG.uncontestedMarkup);

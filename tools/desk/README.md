@@ -4,17 +4,22 @@ A fixed-income desk for Morpho Midnight that trades on paper. It records the ven
 backtests a lending strategy against it, and runs the same strategy against live books with simulated
 fills.
 
-The desk holds no key, signs nothing, and sends nothing onchain.
+The desk holds no key, signs nothing, and sends nothing onchain. [PILOT.md](./PILOT.md) describes the
+separate, optional step to real money.
 
 ## The strategy
 
-The desk trades USDC loans on Base and keeps idle cash in Morpho Blue. It earns in two ways:
+The desk trades USDC loans on Base and keeps idle cash in Morpho Blue. It earns in three ways:
 
 - **Lend above Blue.** Borrowers accept fixed rates above what Blue pays lenders. The desk quotes
   `improvementTicks` better than the best rival, but never below Blue's expected yield plus `termPremium` and
   `lendingEdge`.
 - **Resell below it.** Some lenders buy loans at rates under the desk's own. It offers every loan it
   holds, never above Blue's expected yield plus `termPremium` minus `resaleEdge`.
+
+- **Redeem early.** Some borrowers repay before maturity, and their cash then waits in the Market for
+  any lender there to redeem a loan at par. Where at least `maximumOffer` waits, the desk lends at any
+  discount above `redemptionEdge` and redeems at once.
 
 It remembers recent takes in each Market, and lends more cheaply where loans have been reselling well.
 
@@ -32,6 +37,7 @@ bun run desk backtest data --from 2026-11-01 --to 2026-12-22 --set lendingEdge=0
 bun run desk evaluate data --from 2026-07-20 --to 2026-12-22 --set lendingEdge=0.01
 bun run desk calibrate data
 bun run desk scan
+bun run desk pilot YOUR_ADDRESS --capital 100
 bun run desk paper paper-state --capital 10000
 ```
 
@@ -43,6 +49,8 @@ bun run desk paper paper-state --capital 10000
 - `status` compares one or more paper desks with what Blue alone would have paid.
 - `evaluate` compares a strategy with the `baseline` on two-week periods, under each rival case.
 - `scan` looks through every book on every chain for offers worth taking now. It takes nothing.
+- `pilot` prints a configuration for trading the strategy with real money through the quoter, for at
+  most 1,000 USDC. [PILOT.md](./PILOT.md) says how to run it and what it can lose.
 - `calibrate` measures how much flow the best offer wins and how often beaten makers answer.
 
 `--rivals` sets how rivals treat the desk, from `passive` through `measured`, the default, and `active`
@@ -60,12 +68,15 @@ cd tools/desk
 docker compose up -d --build
 ```
 
-This starts two desks on the same live market, `normal` and `cautious`. Both restart by themselves
-after a crash or a reboot. To see how they are doing:
+This starts three desks on the same live market: `normal`, `cautious`, and `baseline`, which runs the
+first strategy for comparison. All restart by themselves after a crash or a reboot. To see how they are doing:
 
 ```sh
-docker compose run --rm normal status /state/normal /state/cautious
+docker compose run --rm normal status /state/normal /state/cautious /state/baseline
 ```
+
+`won` in the status is the desk's share of everything taken in Markets where it had an offer, and
+`Rate risk` what its loans would lose if every rate rose by one point.
 
 To update, pull and run `docker compose up -d --build` again; the desks carry on from their saved
 state. `docker compose down` stops them and keeps that state. Adding `-v` erases it. To copy the state
@@ -96,5 +107,5 @@ than any setting: much of the profit comes from undercutting one active market m
 only beside the same period with `--rivals cautious`.
 
 Paper trading shares that limit. It reads real books and real takes, so it needs none of the
-inferences above, but rivals can't see its offers and so never answer them. The two desks bracket the
-answer; only real offers would settle it. Paper trading also doesn't model bad debt.
+inferences above, but rivals can't see its offers and so never answer them. The `normal` and `cautious` desks
+bracket the answer; only [real offers](./PILOT.md) would settle it. Paper trading also doesn't model bad debt.

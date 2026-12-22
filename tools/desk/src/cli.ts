@@ -1,6 +1,14 @@
-import { CONFIGS, deskStrategy, fairRate, readFloating } from '@repo/fixed-income';
+import {
+  CONFIGS,
+  deskStrategy,
+  fairRate,
+  readCredit,
+  readFloating,
+  readTakes,
+} from '@repo/fixed-income';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { getAddress, isAddress } from 'viem';
 import { z } from 'zod';
 
 import { measureCapture, measureResponse } from './backtest/calibrate';
@@ -11,9 +19,11 @@ import { middleAndWorst, walkForward } from './backtest/walk-forward';
 import { collect } from './data/collect';
 import { loadDataset, saveDataset } from './data/store';
 import { DeskDatasetError, DeskUsageError } from './errors';
+import { readOpenMarkets } from './paper/live';
 import { paperTrade } from './paper/paper';
 import { loadState } from './paper/state';
 import { renderStatus } from './paper/status';
+import { pilotConfig, pilotMarkets } from './pilot/config';
 import { scan } from './scan/scan';
 
 const USAGE = [
@@ -23,10 +33,15 @@ const USAGE = [
   '  desk calibrate DIRECTORY',
   '  desk evaluate DIRECTORY --from DATE --to DATE [--strategy NAME] [--set KEY=N]',
   '  desk paper DIRECTORY [--capital N] [--interval S] [--rounds N] [--rivals CASE] [--strategy NAME] [--set KEY=N]',
+  '  desk pilot MAKER_ADDRESS [--capital N]',
   '  desk scan [--capital N]',
   '  desk status DIRECTORY...',
   'CASE is passive, measured, active or cautious. NAME is baseline or demand.',
 ].join('\n');
+
+const WEEK = 7 * 86_400;
+/** The quoter refuses its `competitive` strategy above this many USDC. */
+const PILOT_LIMIT = 1_000;
 
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 const dollars = (value: number) => `$${value.toFixed(2)}`;
@@ -154,6 +169,22 @@ const runPaper = (directory: string, options: Options) => {
   return paperTrade({ directory, config, rules, interval, log, ...limit });
 };
 
+/** Prints the quoter's configuration for a pilot in the Markets that traded most this week. */
+const runPilot = async (maker: string, { capital }: Options) => {
+  if (!isAddress(maker)) throw new DeskUsageError(`not an address: ${maker}`);
+  if (capital > PILOT_LIMIT)
+    throw new DeskUsageError(`a pilot may hold at most ${PILOT_LIMIT} USDC; pass --capital`);
+  const now = Math.floor(Date.now() / 1000) - 60;
+  const open = await readOpenMarkets(now, CONFIGS.demand.maximumDays);
+  const [takes, held] = await Promise.all([
+    readTakes(open, now - WEEK, now),
+    readCredit(getAddress(maker)),
+  ]);
+  const markets = pilotMarkets(open, { takes, held, now });
+  if (markets.length < 2) throw new DeskUsageError('fewer than two Markets traded this week');
+  log(pilotConfig(markets, { maker: getAddress(maker), capital }));
+};
+
 const runScan = async ({ capital, strategy }: Options) => {
   const now = Math.floor(Date.now() / 1000);
   const floating = await readFloating();
@@ -183,7 +214,9 @@ export const runCli = async (args: readonly string[]) => {
     return;
   }
   if (directory === undefined) throw new DeskUsageError(USAGE);
-  if (command === 'collect') {
+  if (command === 'pilot') {
+    await runPilot(directory, options);
+  } else if (command === 'collect') {
     await saveDataset(directory, await collect(log));
   } else if (command === 'backtest') {
     await runBacktest(directory, options);

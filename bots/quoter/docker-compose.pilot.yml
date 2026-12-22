@@ -1,0 +1,30 @@
+# Runs the `competitive` ladder from ./quoter-bot.yaml, which `desk pilot` writes, with RPC_URL and
+# MAKER_PRIVATE_KEY from ./.env.pilot. See tools/desk/PILOT.md. Git ignores both files.
+name: quoter-pilot
+services:
+  pilot:
+    build:
+      context: ../..
+      dockerfile: bots/quoter/Dockerfile
+      args:
+        BUILD_REVISION: ${BUILD_REVISION:?set BUILD_REVISION=$(git rev-parse HEAD)}
+        BUILD_IMAGE_TAG: pilot
+    env_file: .env.pilot
+    command:
+      ['node', 'dist/src/index.js', '--config', '/config.yaml', 'ladder', '--monitor', '--verbose']
+    init: true
+    # A pilot that stopped itself must stay stopped until somebody has looked.
+    restart: 'no'
+    # Stopping withdraws every offer, which takes a transaction and its confirmation.
+    stop_grace_period: 5m
+    volumes:
+      - ./quoter-bot.yaml:/config.yaml:ro
+      - state:/state
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
+
+volumes:
+  state:

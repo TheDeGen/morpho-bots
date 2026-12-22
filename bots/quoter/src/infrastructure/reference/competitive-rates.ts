@@ -1,13 +1,15 @@
-import type { DeskView, MarketRecord, PublicTake } from '@repo/fixed-income';
+import type { CashMove, DeskView, MarketRecord, PublicTake } from '@repo/fixed-income';
 import type { Address, Hex } from 'viem';
 
 import {
   clampTick,
   CONFIGS,
   FlowMemory,
+  RepaidCash,
   marketViewOf,
   quotedTicks,
   rateAt,
+  readCashMoves,
   readCredit,
   readFloating,
   readMarkets,
@@ -41,6 +43,12 @@ export type CompetitiveReader = Readonly<{
     from: number,
     until: number,
   ) => Promise<readonly PublicTake[]>;
+  /** Repayments into the markets and withdrawals from them. */
+  cash: (
+    markets: readonly MarketRecord[],
+    from: number,
+    until: number,
+  ) => Promise<readonly CashMove[]>;
   floating: () => Promise<Pick<DeskView, 'floatingRate' | 'floatingAverage'>>;
   /** Every takeable offer of the markets. */
   book: (marketIds: readonly Hex[]) => Promise<readonly BookOffer[]>;
@@ -96,6 +104,7 @@ export const createCompetitiveRates = (parameters: {
   const { maker, requoteSeconds, reader } = parameters;
   const nowSeconds = parameters.nowSeconds ?? (() => Math.floor(Date.now() / 1_000));
   const memory = new FlowMemory();
+  const repaid = new RepaidCash();
   let remembered: number | undefined;
   let held: Held | undefined;
   let refreshing: Promise<Held> | undefined;
@@ -109,13 +118,15 @@ export const createCompetitiveRates = (parameters: {
       if (!market) throw new LadderAdapterError('market-configuration-missing');
       return market;
     });
-    const [takes, floating, offers, credit] = await Promise.all([
+    const [takes, moves, floating, offers, credit] = await Promise.all([
       reader.takes(markets, remembered ?? until - MEMORY_SECONDS, until),
+      reader.cash(markets, remembered ?? 0, until),
       reader.floating(),
       reader.book(marketIds),
       reader.credit(maker),
     ]);
     for (const take of takes) memory.observe(take, all.get(take.market)!.maturity - take.t);
+    for (const move of moves) repaid.observe(move);
     remembered = until;
     const rates = new Map<Hex, BootstrapRate>();
     for (const market of markets) {
@@ -131,6 +142,7 @@ export const createCompetitiveRates = (parameters: {
           ...(ask === undefined ? {} : { bestAskTick: ask }),
         },
         memory,
+        redeemable: repaid.at(market.id),
       });
       // Pricing reads neither cash nor equity; the ladder sizes offers from the chain.
       const desk = { time: at, cash: 0, equity: 0, ...floating, markets: [view] };
@@ -183,6 +195,7 @@ export const productionCompetitiveReader = (book: {
 }): CompetitiveReader => ({
   markets: readMarkets,
   takes: readTakes,
+  cash: readCashMoves,
   floating: readFloating,
   book: (marketIds) => readLadderBookOffers({ ...book, marketIds }),
   credit: readCredit,

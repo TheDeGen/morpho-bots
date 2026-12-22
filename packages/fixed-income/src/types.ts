@@ -26,6 +26,8 @@ export type MarketView = {
   position: Position;
   /** Takes of sell offers lately: what lenders accepted for existing loans. */
   resale?: Flow;
+  /** Cash borrowers repaid early, for which a loan here can be redeemed at par today. */
+  redeemable?: number;
 };
 
 /** Everything a strategy decides from, all observable at `time`. */
@@ -76,6 +78,9 @@ export type TradeRecord = {
   assets: number;
   tx: Hex;
 };
+
+/** Cash that borrowers or liquidators repaid into a Market, or, when negative, lenders withdrew. */
+export type CashMove = { t: number; market: Hex; units: number };
 
 /** One Morpho Blue supply rate observation, as an annual yield. */
 export type BlueRateRecord = { t: number; supplyApy: number };

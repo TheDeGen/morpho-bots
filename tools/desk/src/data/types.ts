@@ -1,4 +1,4 @@
-import type { BlueRateRecord, MarketRecord, TradeRecord } from '@repo/fixed-income';
+import type { BlueRateRecord, CashMove, MarketRecord, TradeRecord } from '@repo/fixed-income';
 import type { Address, Hex } from 'viem';
 
 /** One maker offer in one market, with its group's cap and the interval it could be taken in. */
@@ -35,5 +35,7 @@ export type Dataset = {
   trades: readonly TradeRecord[];
   offers: readonly OfferRecord[];
   badDebt: readonly BadDebtRecord[];
+  /** Repayments and withdrawals, oldest first. */
+  cash: readonly CashMove[];
   blue: readonly BlueRateRecord[];
 };
