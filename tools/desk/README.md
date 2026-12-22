@@ -18,8 +18,8 @@ The desk trades USDC loans on Base and keeps idle cash in Morpho Blue. It earns 
   holds, never above Blue's expected yield plus `termPremium` minus `resaleEdge`.
 
 - **Redeem early.** Some borrowers repay before maturity, and their cash then waits in the Market for
-  any lender there to redeem a loan at par. Where at least `maximumOffer` waits, the desk lends at any
-  discount above `redemptionEdge` and redeems at once.
+  any lender there to redeem a loan at par. Where at least `maximumOffer` waits, the desk lowers its
+  `lendingEdge` to `coveredEdge` and redeems at once.
 
 It remembers recent takes in each Market, and lends more cheaply where loans have been reselling well.
 

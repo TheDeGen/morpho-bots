@@ -4,6 +4,7 @@ import {
   fairRate,
   readCredit,
   readFloating,
+  readMarkets,
   readTakes,
 } from '@repo/fixed-income';
 import path from 'node:path';
@@ -16,10 +17,9 @@ import { backtest, RIVALS } from './backtest/engine';
 import { prepareReplay } from './backtest/replay';
 import { renderReport } from './backtest/report';
 import { middleAndWorst, walkForward } from './backtest/walk-forward';
-import { collect } from './data/collect';
+import { collect, readDamaged } from './data/collect';
 import { loadDataset, saveDataset } from './data/store';
 import { DeskDatasetError, DeskUsageError } from './errors';
-import { readOpenMarkets } from './paper/live';
 import { paperTrade } from './paper/paper';
 import { loadState } from './paper/state';
 import { renderStatus } from './paper/status';
@@ -175,12 +175,14 @@ const runPilot = async (maker: string, { capital }: Options) => {
   if (capital > PILOT_LIMIT)
     throw new DeskUsageError(`a pilot may hold at most ${PILOT_LIMIT} USDC; pass --capital`);
   const now = Math.floor(Date.now() / 1000) - 60;
-  const open = await readOpenMarkets(now, CONFIGS.demand.maximumDays);
-  const [takes, held] = await Promise.all([
+  const all = await readMarkets();
+  const open = all.filter((market) => market.listed && market.maturity > now);
+  const [takes, held, damaged] = await Promise.all([
     readTakes(open, now - WEEK, now),
     readCredit(getAddress(maker)),
+    readDamaged(open),
   ]);
-  const markets = pilotMarkets(open, { takes, held, now });
+  const markets = pilotMarkets(all, { takes, held, damaged, now });
   if (markets.length < 2) throw new DeskUsageError('fewer than two Markets traded this week');
   log(pilotConfig(markets, { maker: getAddress(maker), capital }));
 };

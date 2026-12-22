@@ -1,7 +1,9 @@
-import type { LoanMarket, PublicTake } from '@repo/fixed-income';
+import type { LoanMarket, MarketRecord, PublicTake } from '@repo/fixed-income';
 import type { Address } from 'viem';
 
 import { CONFIGS, VENUE } from '@repo/fixed-income';
+
+import { DeskUsageError } from '../errors';
 
 const HOUR = 3_600;
 const DAY = 24 * HOUR;
@@ -9,35 +11,48 @@ const USDC = 1e6;
 /** Shortest and longest time to maturity worth configuring a Market for, in days. */
 const DAYS = { least: 4, most: CONFIGS.demand.maximumDays };
 const MARKETS = 6;
+/** Units that rounding leaves behind, too few to matter. */
+const DUST = 0.01;
 const MIDNIGHT = '0xAdedD8ab6dE832766Fedf0FaC4992E5C4D3EA18A';
 const ECRECOVER_RATIFIER = '0xd6e70365C8E8DDa9a4ca662C07bbE663b017755E';
 /** Share of the starting capital that may be lost before the pilot stops. */
 const LOSS_LIMIT = 0.05;
 
 /**
- * The open Markets that saw the most public trading, busiest first, then any other one that `held`
- * says the maker has loans in: the quoter counts and resells only what it is configured for.
+ * The Markets a pilot should trade: the listed ones that saw the most public trading, busiest first,
+ * then any other in which `held` says the maker has loans, since the quoter counts and resells only
+ * what it is configured for.
+ * @throws DeskUsageError while the maker still holds a loan that matured, which only the running
+ * configuration redeems.
  */
-export const pilotMarkets = <Market extends LoanMarket>(
-  markets: readonly Market[],
-  seen: { takes: readonly PublicTake[]; held: ReadonlyMap<string, number>; now: number },
-): Market[] => {
-  const { takes, held, now } = seen;
+export const pilotMarkets = (
+  markets: readonly MarketRecord[],
+  seen: {
+    takes: readonly PublicTake[];
+    held: ReadonlyMap<string, number>;
+    /** Markets that lost money to bad debt before, where the quoter refuses to start. */
+    damaged: ReadonlySet<string>;
+    now: number;
+  },
+): MarketRecord[] => {
+  const { takes, held, damaged, now } = seen;
+  const holds = ({ id }: MarketRecord) => (held.get(id) ?? 0) > DUST;
+  const due = markets.filter((market) => holds(market) && market.maturity <= now + HOUR);
+  if (due.length > 0)
+    throw new DeskUsageError(
+      `loans in ${due.map(({ id }) => id).join(', ')} have matured or are about to. Keep the pilot running with its old configuration until it has redeemed them`,
+    );
   const dollars = new Map<string, number>();
   for (const { market, units, price } of takes)
     dollars.set(market, (dollars.get(market) ?? 0) + units * price);
-  const traded = (market: Market) => dollars.get(market.id) ?? 0;
+  const traded = (market: MarketRecord) => dollars.get(market.id) ?? 0;
   const [earliest, latest] = [now + DAYS.least * DAY, now + DAYS.most * DAY];
   const busiest = markets
     .filter(({ maturity }) => maturity >= earliest && maturity <= latest)
-    .filter((market) => traded(market) > 0)
+    .filter((market) => market.listed && !damaged.has(market.id) && traded(market) > 0)
     .toSorted((left, right) => traded(right) - traded(left))
     .slice(0, MARKETS);
-  const others = markets.filter(
-    (market) =>
-      (held.get(market.id) ?? 0) > 0 && market.maturity > now + HOUR && !busiest.includes(market),
-  );
-  return [...busiest, ...others];
+  return [...busiest, ...markets.filter((market) => holds(market) && !busiest.includes(market))];
 };
 
 const raw = (dollars: number) => `'${Math.round(dollars * USDC)}'`;

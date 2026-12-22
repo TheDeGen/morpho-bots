@@ -125,7 +125,13 @@ const writePolicyValue = (
 /** Refuses the competitive strategy where its public data, or its count of the maker's cash, is wrong. */
 const assertCompetitiveVenue = (
   ladder: readonly TargetRateConfigured<ValidLadderConfig>[],
-  venue: { chainId: number; loanAsset: Address; isMakerCash: boolean },
+  venue: {
+    chainId: number;
+    loanAsset: Address;
+    isMakerCash: boolean;
+    marketIds: readonly Hex[];
+    bootstraps: number;
+  },
 ) => {
   if (ladder.every((item) => item.targetRate.strategy !== 'competitive')) return;
   if (ladder.some((item) => item.targetRate.strategy !== 'competitive' || !item.sharedLendBudget))
@@ -133,6 +139,12 @@ const assertCompetitiveVenue = (
       'ladder.targetRate.strategy',
       'conflict',
       'ladder.targetRate.strategy must be competitive for every ladder market or for none',
+    );
+  if (venue.bootstraps > 0 || venue.marketIds.length !== ladder.length)
+    throw new ConfigValidationError(
+      'MARKET_IDS',
+      'conflict',
+      'A competitive ladder must be all that is configured: no bootstrap, and no other market',
     );
   if (venue.chainId !== VENUE.chainId || !isAddressEqual(venue.loanAsset, VENUE.loanToken))
     throw new ConfigValidationError(
@@ -369,6 +381,8 @@ export class ConfigService {
       chainId,
       loanAsset: addressValue(environment, 'LOAN_ASSET_ADDRESS'),
       isMakerCash: funding === undefined && signerMethod !== 'aws',
+      marketIds,
+      bootstraps: bootstrap.length,
     });
 
     return new ConfigService({

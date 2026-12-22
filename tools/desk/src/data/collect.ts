@@ -1,4 +1,5 @@
-import type { Address } from 'viem';
+import type { MarketRecord } from '@repo/fixed-income';
+import type { Address, Hex } from 'viem';
 
 import {
   MorphoApiError,
@@ -121,6 +122,23 @@ const readStatus = async (maker: Address, asOf: number, status: (typeof STATUSES
   return groups.flat();
 };
 
+const readLosses = async (market: Hex, asOf: number) => {
+  const losses = await readAll(`/v0/midnight/markets/${market}/transactions`, lossSchema, {
+    limit: 1000,
+    created_at_lte: asOf,
+    event_types: LOSS_EVENTS,
+  });
+  return losses.filter((loss) => loss.data.bad_debt > 0);
+};
+
+/** The Markets among `markets` whose lenders ever lost money to bad debt. */
+export const readDamaged = async (markets: readonly MarketRecord[]) => {
+  const now = Math.floor(Date.now() / 1000);
+  const lent = markets.filter((market) => market.totalUnits > 0);
+  const losses = await mapConcurrent(lent, CONCURRENCY, ({ id }) => readLosses(id, now));
+  return new Set(lent.filter((_, index) => losses[index]!.length > 0).map(({ id }) => id));
+};
+
 /** Each status is its own unsorted query: the API times out on a busy maker's history otherwise. */
 const readOffers = async (maker: Address, asOf: number) => {
   const groups: z.infer<typeof groupSchema>[] = [];
@@ -169,7 +187,7 @@ export const collect = async (log: (line: string) => void): Promise<Dataset> => 
     const takes = await readAll(path, takeSchema, { ...query, event_types: TAKE_EVENTS });
     if (takes.length === 0) return { takes, losses: [], cash: [] };
     const [losses, cash] = await Promise.all([
-      readAll(path, lossSchema, { ...query, event_types: LOSS_EVENTS }),
+      readLosses(market.id, asOf),
       readCashMoves([market], 0, asOf + 1),
     ]);
     return { takes, losses, cash };
@@ -177,7 +195,6 @@ export const collect = async (log: (line: string) => void): Promise<Dataset> => 
   const trades = tradesOf(history.flatMap((market) => market.takes));
   const badDebt = history
     .flatMap((market) => market.losses)
-    .filter((loss) => loss.data.bad_debt > 0)
     .map((loss): BadDebtRecord => ({
       t: loss.created_at,
       market: loss.market_id,

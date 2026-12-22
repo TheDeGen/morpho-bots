@@ -65,14 +65,15 @@ and 25.3%. The large ones, from late October on, are when lenders began to buy l
 
 When borrowers repay before maturity, their cash waits in the Market, and any lender there can redeem
 a loan at par for it. On 22 December the busiest Market held 162,000 USDC this way. The desk now
-redeems whatever it can, and lends at any discount above 0.1% where a whole offer is covered.
+redeems whatever it can. Where a whole offer is covered, it also gives up its `lendingEdge` to win more
+loans.
 
 | Rivals     | Without, middle | worst | With, middle | worst |
 | ---------- | --------------- | ----- | ------------ | ----- |
-| `passive`  | 5.7%            | 1.0%  | 40.4%        | 4.6%  |
-| `measured` | 5.4%            | 1.0%  | 39.7%        | 4.6%  |
-| `active`   | 4.3%            | 0.8%  | 35.6%        | 3.8%  |
-| `cautious` | 1.2%            | -0.2% | 11.2%        | 0.6%  |
+| `passive`  | 5.7%            | 1.0%  | 43.2%        | 1.0%  |
+| `measured` | 5.4%            | 1.0%  | 42.5%        | 1.0%  |
+| `active`   | 4.3%            | 0.8%  | 37.1%        | 1.0%  |
+| `cautious` | 1.2%            | -0.2% | 11.1%        | 0.1%  |
 
 - **The cash is really there.** Repayments less withdrawals on record match the contract's own balance
   in all 1,335 Markets.
@@ -80,13 +81,19 @@ redeems whatever it can, and lends at any discount above 0.1% where a whole offe
   periods. Real accounts made about 24,000 the same way, half of it one large lender's. It won't grow
   with more capital.
 - **It holds up if others are quicker.** With repaid cash reaching the desk an hour late the middle is
-  36.8%, six hours late 30.0%, and with a tenth of it never reachable 30.0%. In the `cautious` case
-  these are 6.1, 5.7 and 7.2%.
+  39.1%, six hours late 31.9%, and with a tenth of it never reachable 33.0%. In the `cautious` case
+  these are 6.4, 5.7 and 7.5%.
+- **It never lends below the fair rate for it.** Somebody else can take the cash first, even in the
+  transaction that borrows from the desk. Lending more cheaply won nothing extra, so the desk is only
+  ever left with a fairly priced loan.
 - **It depends on borrowers repaying early and lenders leaving the cash there.** At least seven
   accounts already redeem within the hour, and more will. Expect this gain to shrink.
 
-Requoting hourly instead of every four hours was tried again on top of this. It helped under `measured`
-rivals and hurt in the `cautious` case, so it was dropped again.
+The tables above this section were measured without redemption. `desk evaluate` now redeems for both
+strategies, which takes `baseline` to 25.5% under `measured` rivals and 7.5% in the `cautious` case.
+
+Requoting hourly instead of every four hours was tried again on top of this. It hurt the worst period
+and the `cautious` case, so it was dropped again.
 
 ## How far to trust this
 

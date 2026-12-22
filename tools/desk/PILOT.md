@@ -9,11 +9,11 @@ itself.
 - **The wallet is the limit.** Use a new wallet that holds only the pilot's money. Anyone who gets its
   key can take all of it, and a bug could lose all of it.
 - **It stops at a 5% loss.** Once its USDC and loans are worth less than 95% of the starting amount, it
-  withdraws every offer and exits. Loans count at the rate the desk would trade them at, so a sudden
-  collapse in a loan's real price can cost more than that.
+  withdraws every offer and exits. Loans count at a fair rate worked out from Blue's, not at what anyone
+  would pay today, so selling them in a hurry can cost more than that.
 - **It never has more than 1,000 USDC at risk.** The quoter refuses a larger pilot. It never borrows,
   and sells only loans it holds.
-- **It also stops** on bad debt in a Market it lends in, when its rates are over an hour overdue, and
+- **It also stops** when any of its Markets loses money to bad debt, when its rates are over an hour overdue, and
   when the chain can't be read.
 - **Loans take time to end.** After a stop, the wallet still holds its loans. They pay out at
   maturity, up to 120 days later, unless you resell them.
@@ -78,8 +78,13 @@ otherwise, so that a lost record of its offers can't go unnoticed.
 with `--capital 1000`, set `kernelEnrollment: enrolled`, and start it.
 
 Markets mature, so write the configuration again every two weeks or so, with the pilot stopped. The
-command keeps every Market in which the wallet still has loans. Don't remove those by hand: the pilot
-would stop reselling them, and counting them toward the 95%.
+command keeps every Market in which the wallet still has loans, and refuses while one that matured is
+waiting to be redeemed. Don't remove those by hand: the pilot would stop reselling them, and counting
+them toward the 95%.
+
+If it stopped with `loss-factor-moved`, borrowers in one of its Markets defaulted. Its log names the
+Market. It won't start again with that Market until you accept the loss, as the quoter's
+[loss-factor guard](../../bots/quoter/README.md#loss-factor-guard) explains.
 
 ## Stopping
 

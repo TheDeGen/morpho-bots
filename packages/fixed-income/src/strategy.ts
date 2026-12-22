@@ -25,10 +25,11 @@ export type DeskConfig = {
   /** How far toward the rate lenders lately accepted the desk holds out when it resells, 0 to 1. */
   resalePatience: number;
   /**
-   * Smallest discount worth lending at, as a share of par, where repaid cash covers a whole offer:
-   * the loan is then redeemed at par at once. At 1 the desk ignores repaid cash.
+   * What `lendingEdge` falls to where repaid cash covers a whole offer, since the desk expects to
+   * redeem such a loan at par at once. Never negative: somebody else may take the cash first, and
+   * the desk then keeps the loan.
    */
-  redemptionEdge: number;
+  coveredEdge: number;
   /** Largest share of equity in one Market. */
   maximumMarketShare: number;
   /** Largest share of equity lent out, the rest staying in Blue. */
@@ -55,7 +56,7 @@ const BASELINE: DeskConfig = {
   resalePull: 0,
   resaleHorizonDays: 3,
   resalePatience: 0,
-  redemptionEdge: 1,
+  coveredEdge: 0.01,
   maximumMarketShare: 0.5,
   maximumLentShare: 1,
   maximumOffer: 5_000,
@@ -76,7 +77,7 @@ export const CONFIGS = {
     improvementTicks: 2,
     resalePull: 0.5,
     resalePatience: 0.25,
-    redemptionEdge: 0.001,
+    coveredEdge: 0,
     trendFollowing: 0.5,
   },
 } satisfies Record<string, DeskConfig>;
@@ -105,12 +106,11 @@ const expectedResaleGain = (view: DeskView, market: MarketView, config: DeskConf
 const lendTick = (view: DeskView, market: MarketView, config: DeskConfig) => {
   const { secondsToMaturity: seconds, tickGranularity: spacing } = market;
   const pull = config.resalePull * expectedResaleGain(view, market, config);
-  const minimum = fairRate(view, config, seconds) + config.lendingEdge - pull;
-  const held = makerTick(priceAt(minimum, seconds), true, spacing);
+  const fair = fairRate(view, config, seconds);
+  const usual = fair + config.lendingEdge - pull;
   const isCovered = (market.redeemable ?? 0) >= config.maximumOffer;
-  const dearest = isCovered
-    ? Math.max(held, makerTick(1 - config.redemptionEdge, true, spacing))
-    : held;
+  const minimum = isCovered ? Math.min(usual, fair + config.coveredEdge) : usual;
+  const dearest = makerTick(priceAt(minimum, seconds), true, spacing);
   const wanted =
     market.bestBidTick === undefined
       ? makerTick(priceAt(minimum + config.uncontestedMarkup, seconds), true, spacing)

@@ -1386,6 +1386,20 @@ describe('the competitive target rate', () => {
     });
   });
 
+  test('refuses a bootstrap or an unquoted market beside it, whose exposure it would not limit', () => {
+    const environment = {
+      ...baseEnvironment,
+      LOAN_ASSET_ADDRESS: usdc,
+      MARKET_IDS: `${marketId},${otherMarketId}`,
+      LADDER_MARKETS: JSON.stringify(pilot()),
+    };
+    const targetRate = { strategy: 'hardcoded', hardcodedRateBps: '400' };
+    const BOOTSTRAP_MARKETS = JSON.stringify([bootstrapItem({ targetRate })]);
+    const MARKET_IDS = `${environment.MARKET_IDS},0x${'77'.repeat(32)}`;
+    for (const extra of [{ BOOTSTRAP_MARKETS }, { MARKET_IDS }])
+      expect(() => ConfigService.from({ ...environment, ...extra })).toThrow('no bootstrap');
+  });
+
   test('refuses any other loan asset', () => {
     expect(() =>
       ConfigService.from({
@@ -1399,6 +1413,7 @@ describe('the competitive target rate', () => {
   test.each([
     [{ maximumTotalExposureAssets: '1000000001' }, 'maximumTotalExposureAssets must not exceed'],
     [{ minimumEquityAssets: undefined }, 'minimumEquityAssets is required'],
+    [{ minimumEquityAssets: '899999999' }, 'minimumEquityAssets must be at least 90%'],
     [{ rungCount: '2' }, 'rungCount must be 1'],
     [{ quotePremiumBps: '1' }, 'quotePremiumBps must be 0'],
     [{ movementToleranceBps: '5' }, 'movementToleranceBps must be 0'],

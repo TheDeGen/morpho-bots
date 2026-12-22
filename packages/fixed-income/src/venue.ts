@@ -16,6 +16,8 @@ export const VENUE = {
 } as const;
 
 const USDC = 1e6;
+/** The Router lists no smaller offer, in USDC, though a filled one can shrink below it. */
+export const MINIMUM_LISTED = 10;
 /** What each take leaves in the transaction list, once per side. */
 export const TAKE_EVENTS = 'borrow,lend,exit_lend_secondary,exit_borrow_secondary';
 

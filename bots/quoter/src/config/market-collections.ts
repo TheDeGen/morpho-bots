@@ -514,6 +514,8 @@ export const bootstrapConfigsValue = (
 const competitiveIssue = (config: LadderConfig): readonly [string, string] | undefined => {
   if (!config.sharedLendBudget) return ['sharedLendBudget', 'must be true'];
   if (config.minimumEquityAssets === undefined) return ['minimumEquityAssets', 'is required'];
+  if (config.minimumEquityAssets * 10n < config.maximumTotalExposureAssets * 9n)
+    return ['minimumEquityAssets', 'must be at least 90% of maximumTotalExposureAssets'];
   if (config.maximumTotalExposureAssets > COMPETITIVE_EXPOSURE_LIMIT)
     return ['maximumTotalExposureAssets', `must not exceed ${COMPETITIVE_EXPOSURE_LIMIT}`];
   if (config.rungCount !== 1) return ['rungCount', 'must be 1'];

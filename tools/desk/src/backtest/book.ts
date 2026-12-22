@@ -1,7 +1,7 @@
 import type { MarketRecord, TradeRecord } from '@repo/fixed-income';
 import type { Address, Hex } from 'viem';
 
-import { makerTick, rateTick, tickPrice } from '@repo/fixed-income';
+import { MINIMUM_LISTED, makerTick, rateTick, tickPrice } from '@repo/fixed-income';
 
 import type { Dataset } from '../data/types';
 import type { Funding } from './funding';
@@ -9,9 +9,6 @@ import type { LiveOffer } from './offers';
 
 import { inferFunding } from './funding';
 import { sideKey, withEnds } from './offers';
-
-/** The Router lists no smaller offer, in USDC. */
-export const MINIMUM_OFFER = 10;
 
 /** One offer a taker could have reached. */
 type Quote = { tick: number; units: number; maker: Address };
@@ -85,7 +82,7 @@ export class HistoricalBook {
         continue;
       }
       const left = offer.cap - (this.#consumed.get(offer.group) ?? 0);
-      if (offer.start > this.#time || left < MINIMUM_OFFER) continue;
+      if (offer.start > this.#time || left < MINIMUM_LISTED) continue;
       if (!this.#isFunded(offer.maker, makerBuys, this.#time)) continue;
       const tick =
         offer.rate === undefined
@@ -93,7 +90,7 @@ export class HistoricalBook {
           : rateTick({ rate: offer.rate, makerBuys }, seconds, market.tickGranularity);
       const price = tickPrice(tick);
       const units = offer.capInAssets ? left / price : left;
-      if (units * price >= MINIMUM_OFFER) yield { tick, units, maker: offer.maker };
+      if (units * price >= MINIMUM_LISTED) yield { tick, units, maker: offer.maker };
     }
   }
 }

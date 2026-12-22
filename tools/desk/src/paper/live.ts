@@ -1,5 +1,6 @@
-import { VENUE, readAll, readMarkets } from '@repo/fixed-income';
+import { MINIMUM_LISTED, VENUE, readAll, readMarkets, tickPrice } from '@repo/fixed-income';
 
+import type { RawBook } from '../scan/books';
 import type { ScannedBook } from '../scan/opportunities';
 
 import { bookSchema, scannedBook } from '../scan/books';
@@ -15,6 +16,12 @@ export const readOpenMarkets = async (now: number, maximumDays: number) => {
   );
 };
 
+/** Leaves out what is too small to be worth beating. */
+const withoutDust = (levels: RawBook['bids']) =>
+  levels.filter(
+    ({ tick, units }) => (units / 10 ** USDC_DECIMALS) * tickPrice(tick) >= MINIMUM_LISTED,
+  );
+
 /** The best takeable offer on each side of every open book. */
 export const readBooks = async (now: number, maximumDays: number): Promise<ScannedBook[]> => {
   const books = await readAll('/v0/midnight/books', bookSchema, {
@@ -24,5 +31,10 @@ export const readBooks = async (now: number, maximumDays: number): Promise<Scann
     maturity_lte: now + maximumDays * 86_400,
     limit: 20,
   });
-  return books.map((book) => scannedBook(book, USDC_DECIMALS));
+  return books.map((book) =>
+    scannedBook(
+      { ...book, bids: withoutDust(book.bids), asks: withoutDust(book.asks) },
+      USDC_DECIMALS,
+    ),
+  );
 };

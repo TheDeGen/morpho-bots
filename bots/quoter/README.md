@@ -1399,17 +1399,22 @@ backtests, which `@repo/fixed-income` holds: lend a little under the best rival'
 little over it, within what Blue pays, what resale demand allows, and what repaid cash redeems at par.
 
 - **Reads.** Rival offers, takes, repayments and Blue's rate come from the public Morpho API. The
-  maker's own offers are left out.
+  maker's own offers and those under 10 USDC are left out.
 - **Holding.** Rates stand for `requoteSeconds`, from `900` to `86400`, and the desk keeps its offers
   through fills until then. It still withdraws at once a side it may no longer quote.
 - **Failure.** New rates are read in the background. While that fails the last ones stand for an hour
   past their time; then the reference fails, which halts the bot and withdraws every offer.
 - **Floor.** `minimumEquityAssets` is required. The bot halts with `equity-below-minimum` once the
-  maker's cash, Blue supply and credit, discounted at the current rate, are worth less.
+  maker's cash, Blue supply and credit are worth less. Credit is discounted at the fair rate, which
+  comes from Blue's rate and no offer. The floor must be at least 90% of `maximumTotalExposureAssets`. A desk
+  with a floor also halts, with `loss-factor-moved`, when the loss-factor guard trips for a member.
+- **Full members.** A member with less market room than the smallest offer leaves the shared buys, so
+  that it doesn't hold back the others.
 - **Limits.** Only USDC on Base, at most 1,000 USDC of `maximumTotalExposureAssets`, and only for a
   `sharedLendBudget` whose members all use it. Each member needs a `sellOnlyFrom`. `rungCount` must be
   `1`, and `quotePremiumBps` and `movementToleranceBps` `0`. `maturityPremium`, `inventorySkew`,
-  `debt`, `returnInflows` and AWS signing are refused, and so is a bootstrap that uses it.
+  `debt`, `returnInflows` and AWS signing are refused, and so are any bootstrap and any allowlisted market outside
+  the ladder.
 
 `spreadBps` and `stepBps` must still be valid but don't change the rates. The hard rate range does
 apply. [`tools/desk/PILOT.md`](../../tools/desk/PILOT.md) says how to write a configuration and run it.

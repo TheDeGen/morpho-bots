@@ -87,6 +87,7 @@ const reference = (at: number, lend = 612n, resell = 388n) => ({
       rateBps: (lend + resell) / 2n,
       observationId: `competitive:${at}`,
       sideRates: { lowerRateBps: resell, higherRateBps: lend },
+      fairRateBps: 550n,
     },
   } satisfies ReferenceReading,
 });
@@ -151,6 +152,18 @@ describe('a ladder priced on both sides', () => {
   });
 });
 
+describe('a market that holds all it may', () => {
+  test('leaves the shared buys to the others', () => {
+    const seen = reading({ credit: 495n, cash: 505n });
+    const full = { ...state(505n, 495n), targetMarketCapacityAssets: 0n };
+    const members = { ...seen.members, [a]: member(a, full) };
+    const { buys, [sellsA]: sells } = request({ ...seen, members })!;
+    expect(buys!.map((quote) => quote.marketId)).toEqual([b]);
+    expect(buys![0]!.higher[0]!.assets).toBe(500n);
+    expect(sells![0]!.lower[0]!.assets).toBe(495n);
+  });
+});
+
 describe('the equity floor', () => {
   const decide = (seen: SharedLadderReading) =>
     decideSharedLadder({ ...input(seen), prepare: { status: 'pending' } });
@@ -159,6 +172,34 @@ describe('the equity floor', () => {
     expect(decide(reading({ cash: 600n, credit: 300n }))).toMatchObject({
       halt: 'equity-below-minimum',
       detail: { status: 'halted', stage: 'equity', errorName: 'EquityBelowMinimum' },
+    });
+  });
+
+  test('values credit at its fair rate, whatever the desk quotes', () => {
+    const YEAR = 31_536_000n;
+    const seen = reading({ cash: 600n, credit: 0n });
+    const dated = { observedTimestamp: 1n, maturityTimestamp: 1n + YEAR };
+    const worth = (credit: bigint) =>
+      decide({
+        ...seen,
+        members: { ...seen.members, [a]: member(a, { ...state(600n, credit), ...dated }) },
+      }).halt;
+    // 5.5% for a year takes 370 to 350.7 and 368 to 348.8.
+    expect(worth(370n)).toBeUndefined();
+    expect(worth(368n)).toBe('equity-below-minimum');
+  });
+
+  test('halts by name once bad debt moves a loss factor', () => {
+    const seen = reading({ cash: 700n });
+    const { active: _active, market: _market, ...rest } = seen.members[a]!;
+    const guard = {
+      ok: true as const,
+      value: { lossFactor: 1n, acceptedLossFactor: 0n, defaulted: true },
+    };
+    const halted = decide({ ...seen, members: { ...seen.members, [a]: { ...rest, guard } } });
+    expect(halted).toMatchObject({
+      halt: 'loss-factor-moved',
+      detail: { stage: 'loss-factor', failedMarketId: a },
     });
   });
 

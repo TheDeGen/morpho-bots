@@ -277,6 +277,18 @@ type Member = Readonly<{
   reference: Extract<ReferenceReading, { ok: true }>['value'];
 }>;
 
+const offerFloor = ({ config, market }: Member) =>
+  market.minimumOfferUnits ?? config.minimumOfferAssets;
+
+/**
+ * Whether a member priced by both sides holds all it may, so that it leaves the shared buys rather
+ * than shrinking every other member's to nothing.
+ */
+const isFull = (member: Member) =>
+  member.reference.sideRates !== undefined &&
+  (member.market.targetMarketCapacityAssets ?? member.config.targetMarketExposureAssets) <
+    offerFloor(member);
+
 /** What a shared desk desires now, per component, and the member binding its shared budget. */
 type SharedTarget = Readonly<{
   components: Readonly<Record<string, readonly LadderQuoteSet[]>>;
@@ -353,7 +365,7 @@ const sharedTarget = (
       },
     ];
   }
-  const buyers = members.filter((member) => posting.has(member.marketId));
+  const buyers = members.filter((member) => posting.has(member.marketId) && !isFull(member));
   if (buyers.length === 0)
     return { components: { ...components, [BUYS_COMPONENT]: [] }, derived, withdrawn };
   const rooms = buyers.map((member) => ({
@@ -368,7 +380,7 @@ const sharedTarget = (
       ? buyers[0]!.config.higherRateBudgetAssets
       : binding.capacityAssets;
   const floor = buyers
-    .map((member) => member.market.minimumOfferUnits ?? member.config.minimumOfferAssets)
+    .map(offerFloor)
     .reduce((largest, value) => (value > largest ? value : largest));
   const buys = buyers.map((member) => {
     const quote = generate(
@@ -431,23 +443,27 @@ const holdsPublication = (
   (rungCount(retained.quotes) === 0 || heldGroups > 0) &&
   retained.quotes.every((held) => quotes.some((wanted) => isSamePublication(held, wanted)));
 
-/** Why a desk worth less than its floor stops, or nothing while it is worth enough. */
-const equityHalt = (
+/**
+ * Whether a desk with an equity floor is worth less than it. Credit counts at its fair rate, so
+ * nobody's offers can move the desk's own valuation.
+ */
+const isBelowFloor = (
   marketIds: readonly Hex[],
   members: readonly Member[],
   { reading, configs }: Pick<SharedInput, 'reading' | 'configs'>,
 ) => {
   const floor = configs[marketIds[0]!]!.minimumEquityAssets;
-  if (floor === undefined) return undefined;
+  if (floor === undefined) return false;
   const equity = deskEquityAssets(
     marketIds.flatMap((marketId): EquityMember[] => {
       const market = reading.members[marketId]!.market;
       if (market?.ok !== true) return [];
-      const rateBps = members.find((member) => member.marketId === marketId)?.reference.rateBps;
+      const reference = members.find((member) => member.marketId === marketId)?.reference;
+      const rateBps = reference?.fairRateBps ?? reference?.rateBps;
       return [{ market: market.value, ...(rateBps === undefined ? {} : { rateBps }) }];
     }),
   );
-  return equity < floor ? 'EquityBelowMinimum' : undefined;
+  return equity < floor;
 };
 
 type DecisionWithDetail = Decision & Readonly<{ detail: Classification }>;
@@ -593,6 +609,12 @@ const plan = (input: SharedInput): Planned => {
   const pricing = desk.marketIds.filter(
     (marketId) => !matured.includes(marketId) && !halts.includes(marketId),
   );
+  const hasFloor = input.configs[desk.marketIds[0]!]!.minimumEquityAssets !== undefined;
+  if (hasFloor && halts.length > 0)
+    return halted('loss-factor', 'loss-factor-moved', {
+      errorName: 'LendHalted',
+      failedMarketId: halts[0]!,
+    });
   const members: Member[] = [];
   for (const marketId of pricing) {
     const reference = input.references[marketId];
@@ -623,9 +645,8 @@ const plan = (input: SharedInput): Planned => {
       reference: reference.value.value,
     });
   }
-  const belowFloor = equityHalt(desk.marketIds, members, input);
-  if (belowFloor !== undefined)
-    return halted('equity', 'equity-below-minimum', { errorName: belowFloor });
+  if (isBelowFloor(desk.marketIds, members, input))
+    return halted('equity', 'equity-below-minimum', { errorName: 'EquityBelowMinimum' });
   const sidePriced = new Set(
     members.filter((member) => member.reference.sideRates).map((member) => member.marketId),
   );

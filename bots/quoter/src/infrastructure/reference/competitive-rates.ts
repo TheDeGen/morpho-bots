@@ -3,8 +3,10 @@ import type { Address, Hex } from 'viem';
 
 import {
   clampTick,
+  fairRate,
   CONFIGS,
   FlowMemory,
+  MINIMUM_LISTED,
   RepaidCash,
   marketViewOf,
   quotedTicks,
@@ -32,8 +34,15 @@ const SETTLE_SECONDS = 30;
 /** How long past their due time rates may still be quoted while a new read keeps failing. */
 const GRACE_SECONDS = HOUR;
 const BPS = 10_000;
+const USDC = 1e6;
 
-type BookOffer = Readonly<{ marketId: Hex; maker: Address; buy: boolean; tick: bigint }>;
+type BookOffer = Readonly<{
+  marketId: Hex;
+  maker: Address;
+  buy: boolean;
+  tick: bigint;
+  units: bigint;
+}>;
 
 /** The public reads that competitive pricing needs. */
 export type CompetitiveReader = Readonly<{
@@ -72,10 +81,11 @@ const rateToTick = (tick: number, seconds: number, spacing: number) => {
   return BigInt(Math.round(rateAt(price, seconds) * BPS));
 };
 
-/** The best tick of one side among offers that aren't the maker's own. */
+/** The best tick of one side among offers that aren't the maker's own or too small to matter. */
 const bestRival = (offers: readonly BookOffer[], maker: Address, buy: boolean) => {
   const ticks = offers
     .filter((offer) => offer.buy === buy && !isAddressEqual(offer.maker, maker))
+    .filter(({ tick, units }) => (Number(units) / USDC) * tickPrice(Number(tick)) >= MINIMUM_LISTED)
     .map((offer) => Number(offer.tick));
   if (ticks.length === 0) return undefined;
   return buy ? Math.max(...ticks) : Math.min(...ticks);
@@ -157,6 +167,7 @@ export const createCompetitiveRates = (parameters: {
         rateBps: (sideRates.lowerRateBps + sideRates.higherRateBps) / 2n,
         observationId: `competitive:${at}`,
         sideRates,
+        fairRateBps: BigInt(Math.round(fairRate(floating, CONFIGS.demand, seconds) * BPS)),
       });
     }
     return { at, rates };

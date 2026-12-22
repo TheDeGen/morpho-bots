@@ -1,12 +1,12 @@
 import type { MarketRecord, TradeRecord } from '@repo/fixed-income';
 import type { Address, Hex } from 'viem';
 
-import { rateAt, tickPrice } from '@repo/fixed-income';
+import { MINIMUM_LISTED, rateAt, tickPrice } from '@repo/fixed-income';
 
 import type { Dataset } from '../data/types';
 import type { LiveOffer } from './offers';
 
-import { HistoricalBook, MINIMUM_OFFER } from './book';
+import { HistoricalBook } from './book';
 import { countUpTo, offerRate, sideKey, withEnds } from './offers';
 import { MINIMUM_REAL_RATE } from './replay';
 
@@ -93,7 +93,7 @@ const passedOver = (
     if (advantage(trade.makerBuys, rate, taken.rate) < TIE) continue;
     if (best && advantage(trade.makerBuys, rate, best.rate) <= 0) continue;
     const left = offer.cap - (taken.used.get(offer.group) ?? 0);
-    if (left >= MINIMUM_OFFER && isProvenLive(context, offer, trade.t))
+    if (left >= MINIMUM_LISTED && isProvenLive(context, offer, trade.t))
       best = { offer, rate, left };
   }
   return best;

@@ -61,6 +61,8 @@ export type BootstrapRate = {
   secondsToMaturity?: bigint;
   /** The rates of a ladder that prices its sides apart; `rateBps` is then their middle. */
   sideRates?: LadderSideRates;
+  /** What credit is worth holding at, apart from any quote; `rateBps` stands in for it. */
+  fairRateBps?: bigint;
 };
 
 /**

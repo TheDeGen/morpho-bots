@@ -31,6 +31,7 @@ const offer = (owner: Address, buy: boolean, rate: number) => ({
   maker: owner,
   buy,
   tick: BigInt(tickAt(rate, buy)),
+  units: 500_000_000n,
 });
 const floating = { floatingRate: 0.045, floatingAverage: 0.045 };
 
@@ -155,7 +156,17 @@ describe('createCompetitiveRates', () => {
     expect(windows).toEqual([windows[0], windows[0]]);
   });
 
-  test('lends below the rate Blue pays where a loan can be redeemed at once', async () => {
+  test('ignores rivals too small to matter', async () => {
+    const real = [offer(rival, true, 0.08), offer(rival, false, 0.02)];
+    const dust = [
+      { ...offer(rival, true, 0.03), units: 1n },
+      { ...offer(rival, false, 0.07), units: 9_000_000n },
+    ];
+    const seen = await setUp({ book: async () => [...real, ...dust] }).read();
+    expect(seen.sideRates).toEqual((await setUp({ book: async () => real }).read()).sideRates);
+  });
+
+  test('lends closer to fair, but never under it, where a loan can be redeemed at once', async () => {
     const book = async () => [offer(rival, true, 0.03)];
     const cash = async () => [
       { t: NOW - DAY, market: marketId, units: 60_000 },
@@ -163,8 +174,8 @@ describe('createCompetitiveRates', () => {
     ];
     const alone = await setUp({ book }).read();
     const covered = await setUp({ book, cash }).read();
-    expect(alone.sideRates!.higherRateBps).toBeGreaterThan(450n);
-    expect(covered.sideRates!.higherRateBps).toBeLessThan(floating.floatingRate * 10_000);
+    expect(covered.sideRates!.higherRateBps).toBeLessThan(alone.sideRates!.higherRateBps);
+    expect(covered.sideRates!.higherRateBps).toBeGreaterThanOrEqual(covered.fairRateBps!);
   });
 
   test('rejects a market the API does not list', async () => {

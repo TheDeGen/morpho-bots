@@ -16,29 +16,41 @@ const take = (index: number, units: number): PublicTake => ({
   price: 0.9,
 });
 
+const none = { takes: [], held: new Map(), damaged: new Set<string>(), now: T0 };
+
 describe('pilotMarkets', () => {
   it('ranks open Markets by what traded, leaving out quiet ones and those about to mature', () => {
     const markets = [market(1, 30), market(2, 60), market(3, 2), market(4, 30), market(5, 200)];
     const takes = [take(1, 10), take(2, 50), take(1, 10), take(3, 900), take(5, 900)];
-    expect(pilotMarkets(markets, { takes, held: new Map(), now: T0 })).toEqual([
-      markets[1],
-      markets[0],
-    ]);
+    expect(pilotMarkets(markets, { ...none, takes })).toEqual([markets[1], markets[0]]);
   });
 
   it('takes the six busiest', () => {
     const markets = Array.from({ length: 9 }, (_, index) => market(index + 1, 30));
     const takes = markets.map((_, index) => take(index + 1, index + 1));
-    const picked = pilotMarkets(markets, { takes, held: new Map(), now: T0 });
+    const picked = pilotMarkets(markets, { ...none, takes });
     expect(picked).toEqual(markets.slice(3).toReversed());
   });
 });
 
 it('keeps every Market the maker still has loans in', () => {
-  const markets = [market(1, 30), market(2, 2), market(3, 40), market(4, 0)];
-  const held = new Map([markets[1]!, markets[3]!].map(({ id }) => [id, 5]));
-  const picked = pilotMarkets(markets, { takes: [take(1, 10)], held, now: T0 });
+  const unlisted = { ...market(2, 2), listed: false };
+  const markets = [market(1, 30), unlisted, market(3, 40), market(4, 0)];
+  const held = new Map([[unlisted.id, 5]]);
+  const picked = pilotMarkets(markets, { ...none, takes: [take(1, 10)], held });
   expect(picked).toEqual([markets[0], markets[1]]);
+});
+
+it('refuses while a loan that matured still has to be redeemed', () => {
+  const matured = market(4, -1);
+  const held = new Map([[matured.id, 5]]);
+  expect(() => pilotMarkets([market(1, 30), matured], { ...none, held })).toThrow('have matured');
+});
+
+it('leaves out Markets that lost money to bad debt', () => {
+  const markets = [market(1, 30), market(2, 30)];
+  const seen = { takes: [take(1, 10), take(2, 10)], damaged: new Set([markets[0]!.id]) };
+  expect(pilotMarkets(markets, { ...none, ...seen })).toEqual([markets[1]]);
 });
 
 describe('pilotConfig', () => {
