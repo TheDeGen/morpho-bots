@@ -31,7 +31,7 @@ export const paperFigures = ({ started, capital, benchmark, desk }: Saved) => {
 /** Renders one paper desk for the terminal. */
 export const renderStatus = (name: string, saved: Saved, now: number) => {
   const figures = paperFigures(saved);
-  const { desk, markets } = saved;
+  const { desk, markets, finds = [] } = saved;
   const { portfolio } = desk;
   const maturities = new Map(markets.map((market) => [market.id, market.maturity]));
   const loans = portfolio.positions
@@ -55,5 +55,11 @@ export const renderStatus = (name: string, saved: Saved, now: number) => {
     `  Gas            ${dollars(portfolio.gas)} for ${desk.publications} publications`,
     `  Lent now       ${dollars(figures.lent)} of ${dollars(figures.equity)}, ${portfolio.fills.length} fills so far`,
     ...loans,
+    ...finds
+      .slice(0, 3)
+      .map(
+        (find) =>
+          `    seen ${moment(find.t)}: ${find.kind} in ${find.market.slice(0, 10)}, worth ${dollars(find.gain)}`,
+      ),
   ].join('\n');
 };

@@ -9,11 +9,13 @@ import { renderReport } from './backtest/report';
 import { middleAndWorst, walkForward } from './backtest/walk-forward';
 import { collect } from './data/collect';
 import { loadDataset, saveDataset } from './data/store';
-import { CONFIGS, deskStrategy } from './domain/strategy';
+import { CONFIGS, deskStrategy, fairRate } from './domain/strategy';
 import { DeskDatasetError, DeskUsageError } from './errors';
+import { readFloating } from './paper/live';
 import { paperTrade } from './paper/paper';
 import { loadState } from './paper/state';
 import { renderStatus } from './paper/status';
+import { scan } from './scan/scan';
 
 const USAGE = [
   'Usage:',
@@ -22,11 +24,13 @@ const USAGE = [
   '  desk calibrate DIRECTORY',
   '  desk evaluate DIRECTORY --from DATE --to DATE [--strategy NAME] [--set KEY=N]',
   '  desk paper DIRECTORY [--capital N] [--interval S] [--rounds N] [--rivals CASE] [--strategy NAME] [--set KEY=N]',
+  '  desk scan [--capital N]',
   '  desk status DIRECTORY...',
   'CASE is passive, measured, active or cautious. NAME is baseline or demand.',
 ].join('\n');
 
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
+const dollars = (value: number) => `$${value.toFixed(2)}`;
 const log = (line: string) => console.log(line);
 
 const day = z.iso.date().transform((text) => Date.parse(text) / 1000);
@@ -151,6 +155,18 @@ const runPaper = (directory: string, options: Options) => {
   return paperTrade({ directory, config, rules, interval, log, ...limit });
 };
 
+const runScan = async ({ capital, strategy }: Options) => {
+  const now = Math.floor(Date.now() / 1000);
+  const floating = await readFloating();
+  const fair = (seconds: number) => fairRate(floating, CONFIGS[strategy], seconds);
+  const { findings, books } = await scan({ now, capital, gas: 0.05, fair });
+  log(`${findings.length} findings in ${books} books, best first`);
+  for (const item of findings.slice(0, 20))
+    log(
+      `${dollars(item.gain).padStart(9)}  ${item.kind.padEnd(10)}  ${percent(item.rate).padStart(6)}  ${dollars(item.dollars)} ${item.token} on chain ${item.chainId}  ${item.market.slice(0, 10)}`,
+    );
+};
+
 const showStatus = async (directories: readonly string[]) => {
   for (const directory of directories) {
     const saved = await loadState(directory);
@@ -163,6 +179,10 @@ const showStatus = async (directories: readonly string[]) => {
 export const runCli = async (args: readonly string[]) => {
   const { options, positionals } = parse(args);
   const [command, directory, ...others] = positionals;
+  if (command === 'scan') {
+    await runScan(options);
+    return;
+  }
   if (directory === undefined) throw new DeskUsageError(USAGE);
   if (command === 'collect') {
     await saveDataset(directory, await collect(log));

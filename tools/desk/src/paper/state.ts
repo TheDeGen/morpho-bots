@@ -5,8 +5,30 @@ import { gzipSync } from 'node:zlib';
 import type { MarketRecord } from '../data/types';
 import type { DeskState } from '../domain/desk';
 import type { FlowState } from '../domain/flow';
+import type { Opportunity } from '../scan/opportunities';
 
 import { DeskDatasetError } from '../errors';
+
+/** A mispriced offer, with when it was first seen and the most it was worth. */
+type Find = Pick<Opportunity, 'market' | 'kind' | 'gain'> & { t: number };
+
+const FINDS_KEPT = 50;
+const FINDS_SECONDS = 30 * 86_400;
+
+/** Adds what a round found, counting an offer that stays in the book once. */
+export const rememberFinds = (known: readonly Find[], found: readonly Opportunity[], t: number) => {
+  const finds = new Map(
+    known
+      .filter((find) => find.t > t - FINDS_SECONDS)
+      .map((find): [string, Find] => [`${find.market}:${find.kind}`, find]),
+  );
+  for (const { market, kind, gain } of found) {
+    const seen = finds.get(`${market}:${kind}`);
+    if (!seen) finds.set(`${market}:${kind}`, { t, market, kind, gain });
+    else if (gain > seen.gain) finds.set(`${market}:${kind}`, { ...seen, gain });
+  }
+  return [...finds.values()].toSorted((left, right) => right.gain - left.gain).slice(0, FINDS_KEPT);
+};
 
 /** What a paper desk keeps between runs. */
 export type Saved = {
@@ -16,6 +38,8 @@ export type Saved = {
   /** What the starting capital would be worth had it stayed in Blue. */
   benchmark: number;
   desk: DeskState;
+  /** Mispriced offers seen in the last month, best first. */
+  finds?: readonly Find[];
   /** Recent flow, absent in a state saved before the desk kept it. */
   flow?: FlowState;
   /** Markets the desk has seen, so that a loan outlives its Market's listing. */

@@ -4,10 +4,10 @@ import { z } from 'zod';
 
 import type { MarketRecord } from '../data/types';
 import type { PublicTake } from '../domain/desk';
+import type { ScannedBook } from '../scan/opportunities';
 
 import { mapConcurrent, readAll, readApi } from '../data/api';
 import {
-  hexSchema,
   readBlueRates,
   readMarkets,
   TAKE_EVENTS,
@@ -16,16 +16,10 @@ import {
   VENUE,
 } from '../data/collect';
 import { DeskApiError } from '../errors';
+import { bookSchema, scannedBook } from '../scan/books';
 
-const levelSchema = z.object({ tick: z.number() });
-const bookSchema = z.object({
-  market_id: hexSchema,
-  bids: z.array(levelSchema),
-  asks: z.array(levelSchema),
-});
+const USDC_DECIMALS = 6;
 const groupSchema = z.object({ data: z.unknown() });
-
-export type LiveBook = { market: Hex; bestBidTick?: number; bestAskTick?: number };
 
 /** Listed Markets maturing within `maximumDays`. */
 export const readOpenMarkets = async (now: number, maximumDays: number) => {
@@ -36,8 +30,8 @@ export const readOpenMarkets = async (now: number, maximumDays: number) => {
   );
 };
 
-/** The best takeable tick on each side of every open book. */
-export const readBooks = async (now: number, maximumDays: number): Promise<LiveBook[]> => {
+/** The best takeable offer on each side of every open book. */
+export const readBooks = async (now: number, maximumDays: number): Promise<ScannedBook[]> => {
   const books = await readAll('/v0/midnight/books', bookSchema, {
     chain_ids: VENUE.chainId,
     loan_tokens: VENUE.loanToken,
@@ -45,11 +39,7 @@ export const readBooks = async (now: number, maximumDays: number): Promise<LiveB
     maturity_lte: now + maximumDays * 86_400,
     limit: 20,
   });
-  return books.map((book) => ({
-    market: book.market_id,
-    ...(book.bids[0] ? { bestBidTick: Math.max(...book.bids.map((level) => level.tick)) } : {}),
-    ...(book.asks[0] ? { bestAskTick: Math.min(...book.asks.map((level) => level.tick)) } : {}),
-  }));
+  return books.map((book) => scannedBook(book, USDC_DECIMALS));
 };
 
 const isPublic = async (group: Hex) => {

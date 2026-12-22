@@ -63,3 +63,34 @@ and 25.3%. The large ones, from late October on, are when lenders began to buy l
 
 These eight periods were used to choose among roughly 150 settings, so expect less than they show. The
 held-back data is the fair test.
+
+## Other opportunities
+
+**Mispriced offers: nothing there now.** On 22 December `desk scan` read 2,724 books on six chains and
+found one offer worth taking, for 0.09 USDC. The paper desk scans Base USDC every round, and `status`
+shows the best it has seen.
+
+**Liquidations: real, but don't count on them.** All 2,889 price-triggered liquidations of listed Base
+USDC loans through 22 December, with each winner's gas from its receipt and the oracle price in its
+block:
+
+| Month    | Repaid  | Incentive | Gas   | Left   |
+| -------- | ------- | --------- | ----- | ------ |
+| November | 377,723 | 16,560    | 6,332 | 10,228 |
+| December | 457,428 | 20,069    | 5,373 | 14,696 |
+
+- 95% of it fell on ten days, the last of them 5 December.
+- 77 accounts shared it, and the best eight took most. The 30 that joined after 24 November kept a
+  median of 26 USDC each, and 166 on average. Swap costs and failed attempts come off that.
+- It isn't only a race. In a sample of 360 worth at least 100 USDC, about half were taken in the block
+  that made them possible, but a quarter had been open for five minutes or more.
+
+A newcomer should expect about 100 USDC in a month with a few volatile days, and nothing in a calm one.
+`bots/midnight-liquidation` needs no capital beyond gas, so it is worth running read-only beside the
+desk later. It isn't worth delaying the pilot for.
+
+**Holding BTC or ETH to borrow against: no.** A simulation held 3,000 USDC of cbBTC from August to
+22 December and sold loans against it at up to 40% of its value, keeping the proceeds in Blue. That
+earned 3 USDC, where Blue alone would have paid 54, and BTC's fall cost 854. With a 50% crash added on
+1 December the loan reached 85% of the collateral, one point from liquidation. Nobody bought loans
+backed by wstETH at all. The same lenders pay the desk more when it resells loans it holds.

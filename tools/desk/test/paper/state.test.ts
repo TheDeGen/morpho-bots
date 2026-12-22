@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { Saved } from '../../src/paper/state';
 
 import { DeskDatasetError } from '../../src/errors';
-import { appendJournal, loadState, saveState } from '../../src/paper/state';
+import { appendJournal, loadState, rememberFinds, saveState } from '../../src/paper/state';
 import { paperFigures, renderStatus } from '../../src/paper/status';
 import { DAY, MARKET, marketRecord, T0 } from '../fixtures';
 
@@ -61,6 +61,14 @@ it('keeps one compressed journal a day', async () => {
   expect(files).toHaveLength(2);
   const first = gunzipSync(await readFile(path.join(directory, files[0]!))).toString('utf8');
   expect(first).toBe(`{"t":${T0},"round":1}\n{"t":${T0 + 1},"round":2}\n`);
+});
+
+it('counts an offer that stays in the book once, at its best', () => {
+  const offer = { market: MARKET, kind: 'cheap-loan' as const, rate: 0.1, dollars: 100 };
+  const first = rememberFinds([], [{ ...offer, gain: 1 }], T0);
+  const second = rememberFinds(first, [{ ...offer, gain: 3 }], T0 + 300);
+  expect(second).toEqual([{ t: T0, market: MARKET, kind: 'cheap-loan', gain: 3 }]);
+  expect(rememberFinds(second, [], T0 + 31 * DAY)).toEqual([]);
 });
 
 describe('status', () => {

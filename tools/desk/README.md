@@ -31,6 +31,7 @@ bun run desk collect data
 bun run desk backtest data --from 2026-11-01 --to 2026-12-22 --set lendingEdge=0.01
 bun run desk evaluate data --from 2026-07-20 --to 2026-12-22 --set lendingEdge=0.01
 bun run desk calibrate data
+bun run desk scan
 bun run desk paper paper-state --capital 10000
 ```
 
@@ -41,6 +42,7 @@ bun run desk paper paper-state --capital 10000
   every book, take, and publication it saw; `zcat` reads it.
 - `status` compares one or more paper desks with what Blue alone would have paid.
 - `evaluate` compares a strategy with the `baseline` on two-week periods, under each rival case.
+- `scan` looks through every book on every chain for offers worth taking now. It takes nothing.
 - `calibrate` measures how much flow the best offer wins and how often beaten makers answer.
 
 `--rivals` sets how rivals treat the desk, from `passive` through `measured`, the default, and `active`
