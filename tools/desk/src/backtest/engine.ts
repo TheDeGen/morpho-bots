@@ -18,6 +18,14 @@ export const DEFAULT_RULES: DeskRules = {
   rivalReaction: 0,
 };
 
+/** The same desk against rivals that answer within the hour and leave it a tenth of each take. */
+export const CAUTIOUS_RULES: DeskRules = {
+  ...DEFAULT_RULES,
+  fillShare: 0.1,
+  rivalTicks: 1,
+  rivalReaction: HOUR,
+};
+
 /**
  * Backtests a strategy on a prepared replay.
  * @remarks The desk wins part of a recorded take only by quoting a strictly better price than the

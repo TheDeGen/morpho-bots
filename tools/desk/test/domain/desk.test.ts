@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { DeskState } from '../../src/domain/desk';
+import type { DeskRules, DeskState } from '../../src/domain/desk';
 import type { DeskView, Strategy } from '../../src/domain/types';
 
 import { DEFAULT_RULES } from '../../src/backtest/engine';
@@ -23,10 +23,11 @@ const view = (time: number): DeskView => ({
 
 const take = (t: number) => ({ t, market: MARKET, makerBuys: true, units: 100, price: 0.9 });
 
-const newDesk = (strategy: Strategy, state?: DeskState) =>
+const rules = { ...DEFAULT_RULES, requoteInterval: 300 };
+const newDesk = (strategy: Strategy, state?: DeskState, overrides: Partial<DeskRules> = {}) =>
   new SimulatedDesk(
     strategy,
-    { ...DEFAULT_RULES, requoteInterval: 300 },
+    { ...rules, ...overrides },
     { start: T0, markets, ...(state ? { state } : {}) },
   );
 
@@ -73,6 +74,18 @@ describe('SimulatedDesk', () => {
       desk.settle(T0 + 30 * DAY, 0.04);
     }
     expect(resumed.snapshot()).toEqual(whole.snapshot());
+    expect(resumed.portfolio.fills).toHaveLength(2);
+  });
+
+  it('remembers across a restart where rivals have beaten it', () => {
+    const cautious = { rivalReaction: 3_600 };
+    const first = newDesk(lend(0.06), undefined, cautious);
+    first.decide(view(T0));
+    first.offer(take(T0 + 100));
+    const resumed = newDesk(lend(0.06), first.snapshot(), cautious);
+    resumed.offer(take(T0 + 200));
+    expect(resumed.portfolio.fills).toHaveLength(1);
+    resumed.offer(take(T0 + 3_800));
     expect(resumed.portfolio.fills).toHaveLength(2);
   });
 });

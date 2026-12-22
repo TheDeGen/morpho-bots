@@ -36,7 +36,7 @@ const setting = (section: string, key: string) =>
     bunfig.split(/^\[/m).find((block) => block.startsWith(`${section}]`)) ?? '',
   )?.[1];
 
-const dockerfiles = tracked.filter((file) => /^bots\/[^/]+\/Dockerfile$/.test(file));
+const dockerfiles = tracked.filter((file) => /^(bots|tools)\/[^/]+\/Dockerfile$/.test(file));
 const finalStage = (file: string) =>
   read(file)
     .split(/^FROM /m)

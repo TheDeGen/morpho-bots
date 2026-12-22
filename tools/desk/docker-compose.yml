@@ -1,0 +1,28 @@
+# Runs two paper desks side by side: `normal` assumes that rivals ignore the desk, `cautious` that
+# they answer it and leave it a tenth of each take. The truth should lie between them. Neither holds
+# a key, and neither needs any setting. DESK_CAPITAL changes the starting USDC of a new desk.
+x-desk: &desk
+  image: morpho-desk
+  build:
+    context: ../..
+    dockerfile: tools/desk/Dockerfile
+  init: true
+  restart: unless-stopped
+  volumes:
+    - state:/state
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '3'
+
+services:
+  normal:
+    <<: *desk
+    command: ['paper', '/state/normal', '--capital', '${DESK_CAPITAL:-10000}']
+  cautious:
+    <<: *desk
+    command: ['paper', '/state/cautious', '--cautious', '--capital', '${DESK_CAPITAL:-10000}']
+
+volumes:
+  state:

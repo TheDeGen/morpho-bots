@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
+    "build": "bun build src/index.ts --target=node --outfile=dist/desk.mjs",
     "desk": "NODE_USE_ENV_PROXY=1 tsx src/index.ts",
     "typecheck": "tsc --noEmit"
   },

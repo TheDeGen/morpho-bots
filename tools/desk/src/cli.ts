@@ -1,20 +1,24 @@
+import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
-import { backtest, DEFAULT_RULES } from './backtest/engine';
+import { backtest, CAUTIOUS_RULES, DEFAULT_RULES } from './backtest/engine';
 import { prepareReplay } from './backtest/replay';
 import { renderReport } from './backtest/report';
 import { collect } from './data/collect';
 import { loadDataset, saveDataset } from './data/store';
 import { DEFAULT_CONFIG, deskStrategy } from './domain/strategy';
-import { DeskUsageError } from './errors';
+import { DeskDatasetError, DeskUsageError } from './errors';
 import { paperTrade } from './paper/paper';
+import { loadState } from './paper/state';
+import { renderStatus } from './paper/status';
 
 const USAGE = [
   'Usage:',
   '  desk collect DIRECTORY',
-  '  desk backtest DIRECTORY --from DATE --to DATE [--capital N] [--interval S] [--set KEY=N]',
-  '  desk paper DIRECTORY [--capital N] [--interval S] [--rounds N] [--set KEY=N]',
+  '  desk backtest DIRECTORY --from DATE --to DATE [--capital N] [--interval S] [--cautious] [--set KEY=N]',
+  '  desk paper DIRECTORY [--capital N] [--interval S] [--rounds N] [--cautious] [--set KEY=N]',
+  '  desk status DIRECTORY...',
 ].join('\n');
 
 const log = (line: string) => console.log(line);
@@ -26,6 +30,7 @@ const optionsSchema = z.object({
   rounds: z.coerce.number().int().positive().optional(),
   from: day.optional(),
   to: day.optional(),
+  cautious: z.boolean().default(false),
   set: z.array(z.string()).default([]),
 });
 
@@ -54,6 +59,7 @@ const parse = (args: readonly string[]) => {
         rounds: text,
         from: text,
         to: text,
+        cautious: { type: 'boolean' },
         set: { type: 'string', multiple: true },
       },
     });
@@ -65,6 +71,11 @@ const parse = (args: readonly string[]) => {
 
 type Options = z.infer<typeof optionsSchema>;
 
+const rulesOf = ({ cautious, capital }: Options) => ({
+  ...(cautious ? CAUTIOUS_RULES : DEFAULT_RULES),
+  capital,
+});
+
 const runBacktest = async (directory: string, options: Options) => {
   const { from: start, to, interval, capital } = options;
   if (start === undefined || to === undefined) throw new DeskUsageError(USAGE);
@@ -72,22 +83,30 @@ const runBacktest = async (directory: string, options: Options) => {
   const end = Math.min(to, dataset.asOf);
   const replay = prepareReplay(dataset, { start, end, interval, unreplacedLife: 3_600 });
   const strategy = deskStrategy(applySettings(options.set));
-  const result = backtest(replay, strategy, { ...DEFAULT_RULES, capital });
+  const result = backtest(replay, strategy, rulesOf(options));
   log(renderReport(result, { start, end, capital }));
 };
 
 const runPaper = (directory: string, options: Options) => {
-  const { interval, rounds, capital } = options;
+  const { interval, rounds } = options;
   const config = applySettings(options.set);
-  const rules = { ...DEFAULT_RULES, capital };
+  const rules = rulesOf(options);
   const limit = rounds === undefined ? {} : { rounds };
   return paperTrade({ directory, config, rules, interval, log, ...limit });
+};
+
+const showStatus = async (directories: readonly string[]) => {
+  for (const directory of directories) {
+    const saved = await loadState(directory);
+    if (!saved) throw new DeskDatasetError(`no paper desk in ${directory} yet`);
+    log(renderStatus(path.basename(directory), saved, Math.floor(Date.now() / 1000)));
+  }
 };
 
 /** Runs one command. @throws DeskUsageError when the command or an option is wrong. */
 export const runCli = async (args: readonly string[]) => {
   const { options, positionals } = parse(args);
-  const [command, directory] = positionals;
+  const [command, directory, ...others] = positionals;
   if (directory === undefined) throw new DeskUsageError(USAGE);
   if (command === 'collect') {
     await saveDataset(directory, await collect(log));
@@ -95,6 +114,8 @@ export const runCli = async (args: readonly string[]) => {
     await runBacktest(directory, options);
   } else if (command === 'paper') {
     await runPaper(directory, options);
+  } else if (command === 'status') {
+    await showStatus([directory, ...others]);
   } else {
     throw new DeskUsageError(USAGE);
   }

@@ -46,6 +46,8 @@ export type DeskState = {
   /** When the desk last published, absent before its first time. */
   published?: number;
   portfolio: PortfolioState;
+  /** When each Market side stops counting as lost to rivals. */
+  beaten: readonly (readonly [string, number])[];
   live: readonly LiveQuote[];
 };
 
@@ -79,7 +81,7 @@ export class SimulatedDesk {
   readonly #strategy: Strategy;
   readonly #rules: DeskRules;
   readonly #markets: ReadonlyMap<Hex, DeskMarket>;
-  readonly #beaten = new Map<string, number>();
+  readonly #beaten: Map<string, number>;
   #live: LiveQuote[] = [];
   #time: number;
   #published: number | undefined;
@@ -94,6 +96,7 @@ export class SimulatedDesk {
     if (state) this.#live = state.live.map((quote) => ({ ...quote }));
     this.publications = state?.publications ?? 0;
     this.#published = state?.published;
+    this.#beaten = new Map(state?.beaten);
     this.#strategy = strategy;
     this.#rules = rules;
     this.#markets = new Map(context.markets.map((market) => [market.id, market]));
@@ -111,6 +114,7 @@ export class SimulatedDesk {
       publications: this.publications,
       ...(this.#published === undefined ? {} : { published: this.#published }),
       portfolio,
+      beaten: [...this.#beaten].filter(([, until]) => until > this.#time),
       live: this.#live,
     };
   }

@@ -1,17 +1,18 @@
-import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import path from 'node:path';
+import { mkdir } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import type { MarketRecord } from '../data/types';
-import type { DeskRules, DeskState } from '../domain/desk';
+import type { DeskRules } from '../domain/desk';
 import type { DeskConfig } from '../domain/strategy';
 import type { DeskView } from '../domain/types';
 import type { LiveBook } from './live';
+import type { Saved } from './state';
 
 import { SimulatedDesk } from '../domain/desk';
 import { deskStrategy } from '../domain/strategy';
-import { DeskApiError, DeskDatasetError } from '../errors';
+import { DeskApiError } from '../errors';
 import { readBooks, readFloating, readOpenMarkets, readTakes } from './live';
+import { appendJournal, loadState, saveState } from './state';
 
 /** The API reports a take some seconds after its block, so each poll stops short of now. */
 const SETTLE_SECONDS = 30;
@@ -25,34 +26,6 @@ type PaperOptions = {
   /** Decisions to make before stopping, or unlimited when absent. */
   rounds?: number;
   log: (line: string) => void;
-};
-
-/** What a paper desk keeps between runs. */
-type Saved = {
-  started: number;
-  /** What the starting capital would be worth had it stayed in Blue. */
-  benchmark: number;
-  desk: DeskState;
-  /** Markets the desk has seen, so that a loan outlives its Market's listing. */
-  markets: readonly MarketRecord[];
-};
-
-const isMissing = (error: unknown) =>
-  error instanceof Error && 'code' in error && error.code === 'ENOENT';
-
-const load = async (file: string): Promise<Saved | undefined> => {
-  try {
-    return JSON.parse(await readFile(file, 'utf8')) as Saved;
-  } catch (error) {
-    if (isMissing(error)) return undefined;
-    throw new DeskDatasetError(`unreadable paper state: ${file}`, { cause: error });
-  }
-};
-
-/** Replaces the file in one step, so a crash can't leave half of it. */
-const save = async (file: string, saved: Saved) => {
-  await writeFile(`${file}.next`, JSON.stringify(saved));
-  await rename(`${file}.next`, file);
 };
 
 const viewOf = (
@@ -117,10 +90,9 @@ const playRound = async (saved: Saved | undefined, options: PaperOptions): Promi
   desk.decide(viewOf(desk, { markets: open, books }, floating));
   const growth = (1 + floating.floatingRate) ** ((now - from) / 31_536_000);
   const benchmark = (saved?.benchmark ?? rules.capital) * growth;
-  await appendFile(
-    path.join(directory, 'journal.ndjson'),
-    `${JSON.stringify({ t: now, floating, books, takes, resting: desk.resting })}\n`,
-  );
+  const isNew = desk.publications !== (saved?.desk.publications ?? 0);
+  const published = isNew ? { published: desk.resting } : {};
+  await appendJournal(directory, now, { floating, books, takes, ...published });
   for (const fill of desk.portfolio.fills.slice(before))
     options.log(
       `  ${fill.makerBuys ? 'lent' : 'resold'} ${fill.assets.toFixed(2)} USDC in ${fill.market.slice(0, 10)}`,
@@ -130,7 +102,8 @@ const playRound = async (saved: Saved | undefined, options: PaperOptions): Promi
   const markets = [...known.values()].filter(
     (market) => market.maturity > now || held.has(market.id),
   );
-  return { started: saved?.started ?? now, benchmark, desk: desk.snapshot(), markets };
+  const { started = now, capital = rules.capital } = saved ?? {};
+  return { started, capital, benchmark, desk: desk.snapshot(), markets };
 };
 
 /**
@@ -139,13 +112,12 @@ const playRound = async (saved: Saved | undefined, options: PaperOptions): Promi
  */
 export const paperTrade = async (options: PaperOptions) => {
   await mkdir(options.directory, { recursive: true });
-  const file = path.join(options.directory, 'state.json');
-  let saved = await load(file);
+  let saved = await loadState(options.directory);
   for (let round = 1; options.rounds === undefined || round <= options.rounds; round += 1) {
     if (round > 1) await sleep(options.interval * 1000);
     try {
       saved = await playRound(saved, options);
-      await save(file, saved);
+      await saveState(options.directory, saved);
     } catch (error) {
       if (!(error instanceof DeskApiError)) throw error;
       options.log(`skipped a round: ${error.message}`);

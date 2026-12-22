@@ -1,0 +1,53 @@
+import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { gzipSync } from 'node:zlib';
+
+import type { MarketRecord } from '../data/types';
+import type { DeskState } from '../domain/desk';
+
+import { DeskDatasetError } from '../errors';
+
+/** What a paper desk keeps between runs. */
+export type Saved = {
+  started: number;
+  /** Capital the desk started with. */
+  capital: number;
+  /** What the starting capital would be worth had it stayed in Blue. */
+  benchmark: number;
+  desk: DeskState;
+  /** Markets the desk has seen, so that a loan outlives its Market's listing. */
+  markets: readonly MarketRecord[];
+};
+
+const stateFile = (directory: string) => path.join(directory, 'state.json');
+
+const isMissing = (error: unknown) =>
+  error instanceof Error && 'code' in error && error.code === 'ENOENT';
+
+/** Reads the saved desk, absent before its first round. @throws DeskDatasetError when it is damaged. */
+export const loadState = async (directory: string): Promise<Saved | undefined> => {
+  const file = stateFile(directory);
+  try {
+    return JSON.parse(await readFile(file, 'utf8')) as Saved;
+  } catch (error) {
+    if (isMissing(error)) return undefined;
+    throw new DeskDatasetError(`unreadable paper state: ${file}`, { cause: error });
+  }
+};
+
+/** Replaces the saved desk in one step, so a crash can't leave half of it. */
+export const saveState = async (directory: string, saved: Saved) => {
+  const file = stateFile(directory);
+  await writeFile(`${file}.next`, JSON.stringify(saved));
+  await rename(`${file}.next`, file);
+};
+
+/**
+ * Appends one entry to that UTC day's journal.
+ * @remarks Each line is its own gzip member, which `zcat` reads as one file.
+ */
+export const appendJournal = (directory: string, time: number, entry: object) => {
+  const day = new Date(time * 1000).toISOString().slice(0, 10);
+  const line = `${JSON.stringify({ t: time, ...entry })}\n`;
+  return appendFile(path.join(directory, `journal-${day}.ndjson.gz`), gzipSync(line));
+};

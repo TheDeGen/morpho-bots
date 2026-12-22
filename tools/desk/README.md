@@ -32,8 +32,38 @@ bun run desk paper paper-state --capital 10000
 
 - `collect` downloads every Market, take, and offer from the public API. It takes about ten minutes.
 - `backtest` prints the return beside what Blue alone would have paid.
-- `paper` reads the market every five minutes until stopped, and requotes at most every four hours. It saves its state after each decision and
-  resumes from it. `journal.ndjson` keeps each book, take, and offer it saw.
+- `paper` reads the market every five minutes until stopped, and requotes at most every four hours. It
+  saves its state after each round and resumes from it. A `journal-DATE.ndjson.gz` for each day keeps
+  every book, take, and publication it saw; `zcat` reads it.
+- `status` compares one or more paper desks with what Blue alone would have paid.
+
+`--cautious` makes a backtest or a new paper desk assume that rivals answer within the hour and leave
+it a tenth of each take.
+
+## Run it on a server
+
+The desk needs a Linux server with 1 GB of memory, 5 GB of disk, and Docker with its Compose plugin.
+It needs no key, no account, and no open port. From a clone of this repository:
+
+```sh
+cd tools/desk
+docker compose up -d --build
+```
+
+This starts two desks on the same live market, `normal` and `cautious`. Both restart by themselves
+after a crash or a reboot. To see how they are doing:
+
+```sh
+docker compose run --rm normal status /state/normal /state/cautious
+```
+
+To update, pull and run `docker compose up -d --build` again; the desks carry on from their saved
+state. `docker compose down` stops them and keeps that state. Adding `-v` erases it. To copy the state
+and journals out:
+
+```sh
+docker compose cp normal:/state ./desk-state
+```
 
 ## How a backtest decides a fill
 
@@ -52,5 +82,8 @@ The API doesn't record everything, so parts of the past are inferred:
 
 A backtest also can't show how rivals would have answered the desk's quotes, and that matters more
 than any setting: much of the profit comes from undercutting one active market maker. Read a result
-only beside the same period with `rivalTicks`, `rivalReaction`, and `fillShare` made harsher. Paper
-trading has the same limit, but it reads real books.
+only beside the same period with `--cautious`.
+
+Paper trading shares that limit. It reads real books and real takes, so it needs none of the
+inferences above, but rivals can't see its offers and so never answer them. The two desks bracket the
+answer; only real offers would settle it. Paper trading also doesn't model bad debt.
