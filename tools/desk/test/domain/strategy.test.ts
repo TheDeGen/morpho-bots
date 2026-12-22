@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+
+import type { DeskQuote, DeskView, MarketView } from '../../src/domain/types';
+
+import { makerTick, priceAt, rateAt, rateTick, tickPrice } from '../../src/domain/rates';
+import { DEFAULT_CONFIG, deskStrategy, fairRate } from '../../src/domain/strategy';
+import { DAY, MARKET, T0 } from '../fixtures';
+
+const SECONDS = 60 * DAY;
+const strategy = deskStrategy(DEFAULT_CONFIG);
+
+const marketView = (overrides: Partial<MarketView> = {}): MarketView => ({
+  id: MARKET,
+  secondsToMaturity: SECONDS,
+  tickGranularity: 4,
+  position: { units: 0, value: 0 },
+  ...overrides,
+});
+
+const deskView = (market: MarketView, overrides: Partial<DeskView> = {}): DeskView => ({
+  time: T0,
+  cash: 10_000,
+  equity: 10_000,
+  floatingRate: 0.04,
+  floatingAverage: 0.04,
+  markets: [market],
+  ...overrides,
+});
+
+const quotes = (market: MarketView, overrides: Partial<DeskView> = {}) => {
+  const all = strategy(deskView(market, overrides));
+  return { buy: all.find((quote) => quote.makerBuys), sell: all.find((quote) => !quote.makerBuys) };
+};
+
+const tickOf = (rate: number, makerBuys: boolean) =>
+  makerTick(priceAt(rate, SECONDS), makerBuys, 4);
+/** The rate of the price a taker would get, which is what the desk's limits bound. */
+const takenAt = (quote: DeskQuote | undefined) =>
+  rateAt(tickPrice(rateTick(quote!, SECONDS, 4)), SECONDS);
+const fair = fairRate({ floatingRate: 0.04, floatingAverage: 0.04 }, DEFAULT_CONFIG, SECONDS);
+const minimum = fair + DEFAULT_CONFIG.lendingEdge;
+const maximumResale = fair - DEFAULT_CONFIG.resaleEdge;
+
+describe('lending', () => {
+  it('beats the best rival by one tick while the rate clears the minimum', () => {
+    const bestBidTick = tickOf(0.12, true);
+    const { buy } = quotes(marketView({ bestBidTick }));
+    expect(rateTick(buy!, SECONDS, 4)).toBe(bestBidTick + 4);
+  });
+
+  it('never lends below the minimum, however low rivals go', () => {
+    const { buy } = quotes(marketView({ bestBidTick: tickOf(0.01, true) }));
+    expect(takenAt(buy)).toBeGreaterThanOrEqual(minimum - 1e-9);
+  });
+
+  it('asks the uncontested markup when nobody else bids', () => {
+    const { buy } = quotes(marketView());
+    expect(takenAt(buy)).toBeGreaterThanOrEqual(minimum + DEFAULT_CONFIG.uncontestedMarkup);
+  });
+
+  it('demands more when floating yields rise', () => {
+    const market = marketView({ bestBidTick: tickOf(0.01, true) });
+    const high = quotes(market, { floatingRate: 0.08, floatingAverage: 0.08 }).buy!;
+    expect(high.rate).toBeGreaterThan(quotes(market).buy!.rate);
+  });
+
+  it('stops at the market limit, without cash, and near maturity', () => {
+    const full = { units: 10_100, value: 10_000 };
+    expect(quotes(marketView({ position: full })).buy).toBeUndefined();
+    expect(quotes(marketView(), { cash: 5 }).buy).toBeUndefined();
+    expect(quotes(marketView({ secondsToMaturity: 60 })).buy).toBeUndefined();
+  });
+
+  it('does not cross a resting sell offer', () => {
+    expect(quotes(marketView({ bestAskTick: tickOf(0.2, false) })).buy).toBeUndefined();
+  });
+});
+
+describe('resale', () => {
+  const position = { units: 1_000, value: 985 };
+
+  it('offers only what the desk holds', () => {
+    expect(quotes(marketView({ position })).sell?.units).toBe(1_000);
+    expect(quotes(marketView()).sell).toBeUndefined();
+  });
+
+  it('undercuts a dear rival by one tick', () => {
+    const bestAskTick = tickOf(0.01, false);
+    const { sell } = quotes(marketView({ position, bestAskTick }));
+    expect(rateTick(sell!, SECONDS, 4)).toBe(bestAskTick - 4);
+  });
+
+  it('never gives up more than the resale edge allows', () => {
+    const { sell } = quotes(marketView({ position, bestAskTick: tickOf(0.2, false) }));
+    expect(takenAt(sell)).toBeLessThanOrEqual(maximumResale);
+  });
+
+  it('rests above the best bid', () => {
+    const bestBidTick = tickOf(0.005, true);
+    const { sell } = quotes(marketView({ position, bestBidTick }));
+    expect(rateTick(sell!, SECONDS, 4)).toBe(bestBidTick + 4);
+  });
+});

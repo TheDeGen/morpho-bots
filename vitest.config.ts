@@ -19,6 +19,7 @@ const members = [
   'packages/telemetry',
   'tools/realtime-app',
   'tools/journal',
+  'tools/desk',
   'bots/blue-liquidation',
   'bots/vault-v1-reallocation',
   'bots/vault-v2-reallocation',

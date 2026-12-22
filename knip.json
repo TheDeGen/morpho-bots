@@ -39,6 +39,7 @@
       "entry": ["test/**/*.bench.ts"]
     },
     "tools/journal": {},
+    "tools/desk": {},
     "bots/midnight-liquidation": {
       "ignore": ["src/generated/**"],
       "entry": [

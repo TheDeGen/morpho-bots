@@ -1,0 +1,163 @@
+import type { Hex } from 'viem';
+
+import type { PortfolioState } from './portfolio';
+import type { DeskQuote, DeskView, Strategy } from './types';
+
+import { Portfolio } from './portfolio';
+import { rateTick, tickPrice } from './rates';
+
+/** How a simulated desk interacts with real flow. */
+export type DeskRules = {
+  capital: number;
+  /** Seconds from a decision until takers can see and take the new offers. */
+  latency: number;
+  /** Share of each take the desk would have won with a better price. */
+  fillShare: number;
+  /** Cost of one publication, with the cancellation it implies, in USDC. */
+  gas: number;
+  /** Seconds after maturity until lenders can redeem at par. */
+  redemptionDelay: number;
+  /** Seconds after a fill in which rivals are assumed to have beaten the desk in that Market. */
+  rivalReaction: number;
+};
+
+type DeskMarket = { id: Hex; maturity: number; tickGranularity: number };
+
+/** A take of somebody else's public offer, which the desk may have won instead. */
+export type PublicTake = {
+  t: number;
+  market: Hex;
+  makerBuys: boolean;
+  units: number;
+  price: number;
+};
+
+/** An offer with the interval takers can reach it in; no `until` means it still rests. */
+type LiveQuote = DeskQuote & { from: number; until?: number };
+
+/** A simulated desk as plain data, to save between runs. */
+export type DeskState = {
+  time: number;
+  publications: number;
+  portfolio: PortfolioState;
+  live: readonly LiveQuote[];
+};
+
+/** Size drift, as a share, that isn't worth paying to republish. */
+const SIZE_TOLERANCE = 0.2;
+/** Rate drift, as a share, that isn't worth it either: under a third of a price tick. */
+const RATE_TOLERANCE = 0.006;
+
+/** Prices closer than this are equal: takes round assets to whole USDC units. */
+const SAME = 1e-7;
+
+const unchanged = (live: readonly LiveQuote[], wanted: readonly DeskQuote[]) =>
+  live.length === wanted.length &&
+  wanted.every((quote) =>
+    live.some(
+      (item) =>
+        item.market === quote.market &&
+        item.makerBuys === quote.makerBuys &&
+        Math.abs(item.rate - quote.rate) <= quote.rate * RATE_TOLERANCE &&
+        Math.abs(item.units - quote.units) <= quote.units * SIZE_TOLERANCE,
+    ),
+  );
+
+const reachable = (quote: LiveQuote, time: number) =>
+  quote.until === undefined || quote.until > time;
+
+/** A desk without a wallet: resting quotes, a portfolio, and the rules by which quotes would fill. */
+export class SimulatedDesk {
+  readonly portfolio: Portfolio;
+  publications: number;
+  readonly #strategy: Strategy;
+  readonly #rules: DeskRules;
+  readonly #markets: ReadonlyMap<Hex, DeskMarket>;
+  readonly #beaten = new Map<string, number>();
+  #live: LiveQuote[] = [];
+  #time: number;
+
+  constructor(
+    strategy: Strategy,
+    rules: DeskRules,
+    context: { start: number; markets: readonly DeskMarket[]; state?: DeskState },
+  ) {
+    const { state } = context;
+    this.portfolio = state ? Portfolio.restore(state.portfolio) : new Portfolio(rules.capital);
+    if (state) this.#live = state.live.map((quote) => ({ ...quote }));
+    this.publications = state?.publications ?? 0;
+    this.#strategy = strategy;
+    this.#rules = rules;
+    this.#markets = new Map(context.markets.map((market) => [market.id, market]));
+    this.#time = state?.time ?? context.start;
+  }
+
+  get time() {
+    return this.#time;
+  }
+
+  snapshot(): DeskState {
+    const portfolio = this.portfolio.snapshot();
+    return { time: this.#time, publications: this.publications, portfolio, live: this.#live };
+  }
+
+  /** Offers takers can reach now or will once published. */
+  get resting() {
+    return this.#live.filter((quote) => quote.until === undefined);
+  }
+
+  /** Moves the clock to `time`: cash earns `floatingRate`, loans accrete, matured loans redeem. */
+  settle(time: number, floatingRate: number) {
+    const seconds = time - this.#time;
+    this.portfolio.accrue(floatingRate, seconds);
+    for (const id of this.portfolio.positions.keys()) {
+      const { maturity } = this.#markets.get(id)!;
+      this.portfolio.accrete(id, seconds, maturity - this.#time);
+      if (maturity + this.#rules.redemptionDelay <= time) this.portfolio.redeem(id, time);
+    }
+    this.#time = time;
+  }
+
+  /** Replaces the resting quotes with the strategy's, unless they barely changed. */
+  decide(view: DeskView) {
+    const { time } = view;
+    const wanted = this.#strategy(view);
+    const resting = this.#live.filter((quote) => reachable(quote, time));
+    if (unchanged(resting, wanted)) return;
+    const from = time + this.#rules.latency;
+    this.#live = [
+      ...resting.map((quote) => ({ ...quote, until: Math.min(quote.until ?? from, from) })),
+      ...wanted.map((quote) => ({ ...quote, from })),
+    ];
+    this.publications += 1;
+    this.portfolio.spendGas(this.#rules.gas);
+  }
+
+  /** Fills the desk's share of a take it would have won, at the desk's own price. */
+  offer(take: PublicTake) {
+    const key = `${take.market}:${take.makerBuys}`;
+    if ((this.#beaten.get(key) ?? 0) > take.t) return;
+    const quote = this.#live.find(
+      (item) =>
+        item.market === take.market &&
+        item.makerBuys === take.makerBuys &&
+        item.from <= take.t &&
+        reachable(item, take.t),
+    );
+    const market = this.#markets.get(take.market);
+    if (!quote || !market) return;
+    const tick = rateTick(quote, market.maturity - take.t, market.tickGranularity);
+    const price = tickPrice(tick);
+    if (take.makerBuys ? price <= take.price + SAME : price >= take.price - SAME) return;
+    const affordable = take.makerBuys
+      ? this.portfolio.cash / price
+      : this.portfolio.position(take.market).units;
+    const units = Math.min(take.units * this.#rules.fillShare, quote.units, affordable);
+    if (units * price < 0.01) return;
+    quote.units -= units;
+    const fill = { t: take.t, market: take.market, units, assets: units * price };
+    if (take.makerBuys) this.portfolio.buy(fill);
+    else this.portfolio.sell(fill);
+    this.#beaten.set(key, take.t + this.#rules.rivalReaction);
+  }
+}

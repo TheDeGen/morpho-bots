@@ -420,6 +420,22 @@
         "vitest": "catalog:",
       },
     },
+    "tools/desk": {
+      "name": "@repo/desk",
+      "version": "0.0.0",
+      "dependencies": {
+        "@morpho-org/midnight-sdk": "catalog:",
+        "tsx": "catalog:",
+        "viem": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/typescript-config": "workspace:*",
+        "@types/node": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "tools/journal": {
       "name": "@repo/journal",
       "version": "0.0.0",
@@ -954,6 +970,8 @@
     "@repo/contracts": ["@repo/contracts@workspace:packages/contracts"],
 
     "@repo/controller": ["@repo/controller@workspace:framework/controller"],
+
+    "@repo/desk": ["@repo/desk@workspace:tools/desk"],
 
     "@repo/engine": ["@repo/engine@workspace:framework/engine"],
 
