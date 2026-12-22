@@ -1,7 +1,7 @@
+import { YEAR } from '@repo/fixed-income';
 import { describe, expect, it } from 'vitest';
 
 import { Portfolio } from '../../src/domain/portfolio';
-import { YEAR } from '../../src/domain/rates';
 import { MARKET, T0 } from '../fixtures';
 
 const lend = (portfolio: Portfolio, units: number, assets: number) =>

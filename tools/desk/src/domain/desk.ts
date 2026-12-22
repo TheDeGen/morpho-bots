@@ -1,10 +1,11 @@
+import type { DeskQuote, DeskView, LoanMarket, PublicTake, Strategy } from '@repo/fixed-income';
 import type { Hex } from 'viem';
 
+import { clampTick, rateTick, tickPrice } from '@repo/fixed-income';
+
 import type { PortfolioState } from './portfolio';
-import type { DeskQuote, DeskView, Strategy } from './types';
 
 import { Portfolio } from './portfolio';
-import { clampTick, rateTick, tickPrice } from './rates';
 
 /** The chance that a beaten rival answers, and the seconds within which half of the answers come. */
 export type RivalResponse = { chance: number; medianDelay: number };
@@ -28,17 +29,6 @@ export type DeskRules = {
   rivalReaction: number;
   /** Ticks by which rivals are assumed to answer, so the desk must beat a taken price by more. */
   rivalTicks: number;
-};
-
-export type DeskMarket = { id: Hex; maturity: number; tickGranularity: number };
-
-/** A take of somebody else's public offer, which the desk may have won instead. */
-export type PublicTake = {
-  t: number;
-  market: Hex;
-  makerBuys: boolean;
-  units: number;
-  price: number;
 };
 
 /** An offer with the interval takers can reach it in; no `until` means it still rests. */
@@ -97,7 +87,7 @@ export class SimulatedDesk {
   publications: number;
   readonly #strategy: Strategy;
   readonly #rules: DeskRules;
-  readonly #markets: ReadonlyMap<Hex, DeskMarket>;
+  readonly #markets: ReadonlyMap<Hex, LoanMarket>;
   readonly #beaten: Map<string, number>;
   #live: LiveQuote[] = [];
   #time: number;
@@ -106,7 +96,7 @@ export class SimulatedDesk {
   constructor(
     strategy: Strategy,
     rules: DeskRules,
-    context: { start: number; markets: readonly DeskMarket[]; state?: DeskState },
+    context: { start: number; markets: readonly LoanMarket[]; state?: DeskState },
   ) {
     const { state } = context;
     this.portfolio = state ? Portfolio.restore(state.portfolio) : new Portfolio(rules.capital);

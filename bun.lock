@@ -309,6 +309,21 @@
         "vitest": "catalog:",
       },
     },
+    "packages/fixed-income": {
+      "name": "@repo/fixed-income",
+      "version": "0.0.0",
+      "dependencies": {
+        "@morpho-org/midnight-sdk": "catalog:",
+        "viem": "catalog:",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@repo/typescript-config": "workspace:*",
+        "@types/node": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "packages/kit": {
       "name": "@repo/kit",
       "version": "0.0.0",
@@ -424,7 +439,7 @@
       "name": "@repo/desk",
       "version": "0.0.0",
       "dependencies": {
-        "@morpho-org/midnight-sdk": "catalog:",
+        "@repo/fixed-income": "workspace:*",
         "tsx": "catalog:",
         "viem": "catalog:",
         "zod": "catalog:",
@@ -974,6 +989,8 @@
     "@repo/desk": ["@repo/desk@workspace:tools/desk"],
 
     "@repo/engine": ["@repo/engine@workspace:framework/engine"],
+
+    "@repo/fixed-income": ["@repo/fixed-income@workspace:packages/fixed-income"],
 
     "@repo/journal": ["@repo/journal@workspace:tools/journal"],
 

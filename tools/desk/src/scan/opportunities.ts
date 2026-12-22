@@ -1,6 +1,6 @@
 import type { Hex } from 'viem';
 
-import { rateAt, tickPrice, YEAR } from '../domain/rates';
+import { YEAR, rateAt, tickPrice } from '@repo/fixed-income';
 
 /** The best offer on one side of a book, in units of the loan token. */
 export type BookLevel = { tick: number; units: number };

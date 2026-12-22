@@ -1,9 +1,8 @@
+import { hexSchema } from '@repo/fixed-income';
 import { isAddress } from 'viem';
 import { z } from 'zod';
 
 import type { BookLevel, ScannedBook } from './opportunities';
-
-import { hexSchema } from '../data/collect';
 
 const levelSchema = z.object({ tick: z.number(), units: z.string().transform(Number) });
 

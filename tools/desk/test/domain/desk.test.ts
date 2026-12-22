@@ -1,7 +1,8 @@
+import type { DeskView, Strategy } from '@repo/fixed-income';
+
 import { describe, expect, it } from 'vitest';
 
 import type { DeskRules, DeskState } from '../../src/domain/desk';
-import type { DeskView, Strategy } from '../../src/domain/types';
 
 import { RIVALS } from '../../src/backtest/engine';
 import { SimulatedDesk } from '../../src/domain/desk';

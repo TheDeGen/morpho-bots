@@ -15,6 +15,7 @@ const members = [
   'tools/ci-scripts',
   'packages/swaps',
   'packages/offers',
+  'packages/fixed-income',
   'packages/oxlint-plugin',
   'packages/telemetry',
   'tools/realtime-app',

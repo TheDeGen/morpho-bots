@@ -1,20 +1,25 @@
-import type { Address, Hex } from 'viem';
+import type { Address } from 'viem';
 
-import { getAddress, isAddress, isAddressEqual, isHex, zeroAddress } from 'viem';
+import {
+  MorphoApiError,
+  TAKE_EVENTS,
+  VENUE,
+  YEAR,
+  addressSchema,
+  hexSchema,
+  mapConcurrent,
+  readAll,
+  readBlueRates,
+  readMarkets,
+  readPage,
+  takeSchema,
+  tickPrice,
+  tradesOf,
+} from '@repo/fixed-income';
+import { isAddressEqual, zeroAddress } from 'viem';
 import { z } from 'zod';
 
-import type { BadDebtRecord, Dataset, MarketRecord, OfferRecord, TradeRecord } from './types';
-
-import { tickPrice, YEAR } from '../domain/rates';
-import { DeskApiError } from '../errors';
-import { mapConcurrent, readAll, readApi, readPage } from './api';
-
-/** The venue the desk trades: USDC loans on Base, idle cash in Blue's cbBTC/USDC Market. */
-export const VENUE = {
-  chainId: 8453,
-  loanToken: getAddress('0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'),
-  blueMarketId: '0x9103c3b4e834476c9a62ea009ba2c884ee42e94e6e314a26f04d312434191836',
-} as const;
+import type { BadDebtRecord, Dataset, OfferRecord } from './types';
 
 const USDC = 1e6;
 const WAD = 1e18;
@@ -24,50 +29,9 @@ const CONCURRENCY = 10;
 /** A maker with more than one page is read in this many creation windows at once. */
 const WINDOWS = 24;
 const LAUNCH = 1_784_000_000;
-/** What each take leaves in the transaction list, once per side. */
-export const TAKE_EVENTS = 'borrow,lend,exit_lend_secondary,exit_borrow_secondary';
 const LOSS_EVENTS = 'partial_liquidation,full_liquidation';
 
-const address = z
-  .string()
-  .refine((value) => isAddress(value))
-  .transform((value) => getAddress(value));
-export const hexSchema = z.custom<Hex>((value) => isHex(value));
 const amount = z.string().transform(Number);
-
-const marketSchema = z
-  .object({
-    market_id: hexSchema,
-    maturity: z.number(),
-    listed: z.boolean(),
-    tick_granularity: z.number(),
-    total_units: amount,
-    collaterals: z.array(z.object({ token: address })),
-  })
-  .transform((market): MarketRecord => ({
-    id: market.market_id,
-    maturity: market.maturity,
-    listed: market.listed,
-    tickGranularity: market.tick_granularity,
-    totalUnits: market.total_units / USDC,
-    collaterals: market.collaterals.map((collateral) => collateral.token),
-  }));
-
-export const takeSchema = z.object({
-  tx_hash: hexSchema,
-  market_id: hexSchema,
-  created_at: z.number(),
-  data: z.object({
-    maker: address,
-    taker: address,
-    buyer: address,
-    group: hexSchema,
-    consumed: z.string(),
-    take_units: amount,
-    buyer_assets: amount,
-    seller_assets: amount,
-  }),
-});
 
 const lossSchema = z.object({
   market_id: hexSchema,
@@ -77,7 +41,7 @@ const lossSchema = z.object({
 
 const offerSchema = z.object({
   market_id: hexSchema,
-  market: z.object({ loan_token: address }),
+  market: z.object({ loan_token: addressSchema }),
   buy: z.boolean(),
   start: z.number(),
   expiry: z.number(),
@@ -85,9 +49,9 @@ const offerSchema = z.object({
   parsed_ratifier_data: z
     .object({
       rate_per_second_wad: amount.optional(),
-      allowed_taker: address.optional(),
+      allowed_taker: addressSchema.optional(),
       parsed_sub_ratifier_data: z
-        .object({ rate_per_second_wad: amount.optional(), allowed_taker: address.optional() })
+        .object({ rate_per_second_wad: amount.optional(), allowed_taker: addressSchema.optional() })
         .nullish(),
     })
     .nullish(),
@@ -131,28 +95,6 @@ const offersOf = (maker: Address, group: z.infer<typeof groupSchema>): OfferReco
         restricted: !isAddressEqual(takerLimit, zeroAddress),
       };
     });
-
-/** Joins the two legs of each take into one trade, oldest first. */
-export const tradesOf = (takes: readonly z.infer<typeof takeSchema>[]) => {
-  const trades = new Map<string, TradeRecord>();
-  for (const take of takes) {
-    const { data } = take;
-    const makerBuys = isAddressEqual(data.buyer, data.maker);
-    const key = [take.tx_hash, data.group, data.consumed, data.taker, data.take_units].join(':');
-    trades.set(key, {
-      t: take.created_at,
-      market: take.market_id,
-      maker: data.maker,
-      taker: data.taker,
-      group: data.group,
-      makerBuys,
-      units: data.take_units / USDC,
-      assets: (makerBuys ? data.buyer_assets : data.seller_assets) / USDC,
-      tx: take.tx_hash,
-    });
-  }
-  return [...trades.values()].toSorted((left, right) => left.t - right.t);
-};
 
 const STATUSES = ['active', 'filled', 'expired', 'cancelled'] as const;
 
@@ -199,7 +141,7 @@ const readMakers = async (
         const read = await readOffers(maker, asOf);
         for (const offer of read) offers.push(offer);
       } catch (error) {
-        if (!(error instanceof DeskApiError)) throw error;
+        if (!(error instanceof MorphoApiError)) throw error;
         failed.push(maker);
         log(`${maker}: ${error.message}`);
       }
@@ -211,27 +153,6 @@ const readMakers = async (
   const unread = failed.length === 0 ? [] : await pass(failed, 2);
   return { offers, unread };
 };
-
-const blueSchema = z.object({
-  data: z.array(z.object({ timestamp: z.number(), supply_apy: z.number().nullable() })),
-});
-
-/** Blue's supply yield history over one of the API's lookbacks. */
-export const readBlueRates = async (lookback: string) => {
-  const path = `/v0/blue/markets/${VENUE.chainId}:${VENUE.blueMarketId}/apy/history`;
-  const history = blueSchema.parse(await readApi(path, { lookback }));
-  return history.data.flatMap((point) =>
-    point.supply_apy === null ? [] : [{ t: point.timestamp, supplyApy: point.supply_apy }],
-  );
-};
-
-/** Every listed or traded Market of the venue. */
-export const readMarkets = () =>
-  readAll('/v0/midnight/markets', marketSchema, {
-    chain_ids: VENUE.chainId,
-    loan_assets: VENUE.loanToken,
-    limit: 1000,
-  });
 
 /**
  * Records the venue's whole history from the public API: Markets, takes, bad debt, Blue's rate, and

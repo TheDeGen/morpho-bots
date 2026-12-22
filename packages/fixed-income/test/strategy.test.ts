@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import type { DeskQuote, DeskView, MarketView } from '../../src/domain/types';
+import type { DeskQuote, DeskView, MarketView } from '../src/types';
 
-import { makerTick, priceAt, rateAt, rateTick, tickPrice } from '../../src/domain/rates';
-import { CONFIGS, deskStrategy, fairRate } from '../../src/domain/strategy';
-import { DAY, MARKET, T0 } from '../fixtures';
+import { makerTick, priceAt, rateAt, rateTick, tickPrice } from '../src/rates';
+import { CONFIGS, deskStrategy, fairRate } from '../src/strategy';
+import { DAY, MARKET, T0 } from './fixtures';
 
 const SECONDS = 60 * DAY;
 const CONFIG = CONFIGS.demand;

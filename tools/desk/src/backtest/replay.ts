@@ -1,9 +1,10 @@
+import type { MarketRecord, PublicTake } from '@repo/fixed-income';
 import type { Hex } from 'viem';
 
-import type { Dataset, MarketRecord } from '../data/types';
-import type { PublicTake } from '../domain/desk';
+import { rateAt } from '@repo/fixed-income';
 
-import { rateAt } from '../domain/rates';
+import type { Dataset } from '../data/types';
+
 import { HistoricalBook } from './book';
 
 /** Takes at or under this rate are transfers between related accounts, not market flow. */

@@ -1,8 +1,8 @@
+import { rateTick } from '@repo/fixed-income';
 import { describe, expect, it } from 'vitest';
 
 import { HistoricalBook } from '../../src/backtest/book';
 import { withEnds } from '../../src/backtest/offers';
-import { rateTick } from '../../src/domain/rates';
 import { dataset, DAY, groupId, MARKET, offerRecord, T0, tradeRecord } from '../fixtures';
 
 describe('withEnds', () => {

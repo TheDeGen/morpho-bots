@@ -1,4 +1,4 @@
-import type { BlueRateRecord } from '../data/types';
+import type { BlueRateRecord } from '@repo/fixed-income';
 
 const HOUR = 3_600;
 const YEAR = 31_536_000;

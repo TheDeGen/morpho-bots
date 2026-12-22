@@ -1,5 +1,6 @@
+import type { Strategy } from '@repo/fixed-income';
+
 import type { DeskRules } from '../domain/desk';
-import type { Strategy } from '../domain/types';
 import type { Replay } from './replay';
 
 import { Simulation } from './simulation';

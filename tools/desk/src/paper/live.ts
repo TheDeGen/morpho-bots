@@ -1,25 +1,10 @@
-import type { Hex } from 'viem';
+import { VENUE, readAll, readMarkets } from '@repo/fixed-income';
 
-import { z } from 'zod';
-
-import type { MarketRecord } from '../data/types';
-import type { PublicTake } from '../domain/desk';
 import type { ScannedBook } from '../scan/opportunities';
 
-import { mapConcurrent, readAll, readApi } from '../data/api';
-import {
-  readBlueRates,
-  readMarkets,
-  TAKE_EVENTS,
-  takeSchema,
-  tradesOf,
-  VENUE,
-} from '../data/collect';
-import { DeskApiError } from '../errors';
 import { bookSchema, scannedBook } from '../scan/books';
 
 const USDC_DECIMALS = 6;
-const groupSchema = z.object({ data: z.unknown() });
 
 /** Listed Markets maturing within `maximumDays`. */
 export const readOpenMarkets = async (now: number, maximumDays: number) => {
@@ -40,55 +25,4 @@ export const readBooks = async (now: number, maximumDays: number): Promise<Scann
     limit: 20,
   });
   return books.map((book) => scannedBook(book, USDC_DECIMALS));
-};
-
-const isPublic = async (group: Hex) => {
-  try {
-    const path = `/v0/midnight/offer-groups/${group}`;
-    return groupSchema.parse(await readApi(path, { chain_id: VENUE.chainId })).data !== null;
-  } catch (error) {
-    if (error instanceof DeskApiError && error.status === 404) return false;
-    throw error;
-  }
-};
-
-/** Takes of publicly listed offers since `from`, oldest first. */
-export const readTakes = async (
-  markets: readonly MarketRecord[],
-  from: number,
-  until: number,
-): Promise<PublicTake[]> => {
-  const legs = await mapConcurrent(
-    markets.filter((market) => market.totalUnits > 0),
-    8,
-    (market) =>
-      readAll(`/v0/midnight/markets/${market.id}/transactions`, takeSchema, {
-        limit: 1000,
-        event_types: TAKE_EVENTS,
-        created_at_gte: from,
-        created_at_lte: until - 1,
-      }),
-  );
-  const trades = tradesOf(legs.flat());
-  const groups = [...new Set(trades.map((trade) => trade.group))];
-  const listed = await mapConcurrent(groups, 8, isPublic);
-  const visible = new Set(groups.filter((_, index) => listed[index]));
-  return trades
-    .filter((trade) => visible.has(trade.group) && trade.units > 0 && trade.assets < trade.units)
-    .map(({ t, market, makerBuys, units, assets }) => ({
-      t,
-      market,
-      makerBuys,
-      units,
-      price: assets / units,
-    }));
-};
-
-/** Blue's supply yield now and over the last thirty days. */
-export const readFloating = async () => {
-  const points = await readBlueRates('thirty_days');
-  const latest = points.at(-1);
-  if (!latest) throw new DeskApiError('Blue APY history', 'no observations');
-  const total = points.reduce((sum, point) => sum + point.supplyApy, 0);
-  return { floatingRate: latest.supplyApy, floatingAverage: total / points.length };
 };

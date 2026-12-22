@@ -1,4 +1,4 @@
-import type { Hex } from 'viem';
+import type { Address, Hex } from 'viem';
 
 import type { Flow } from './flow';
 
@@ -42,3 +42,40 @@ export type DeskView = {
 
 /** A pure decision: the complete set of offers the desk wants resting now. */
 export type Strategy = (view: DeskView) => DeskQuote[];
+
+/** What pricing needs to know of a Market. */
+export type LoanMarket = { id: Hex; maturity: number; tickGranularity: number };
+
+/** A take of somebody else's public offer. Whoever quoted better would have won it instead. */
+export type PublicTake = {
+  t: number;
+  market: Hex;
+  makerBuys: boolean;
+  units: number;
+  price: number;
+};
+
+/** One Midnight Market in plain form. Amounts everywhere are whole loan tokens. */
+export type MarketRecord = LoanMarket & {
+  collaterals: readonly Address[];
+  listed: boolean;
+  totalUnits: number;
+};
+
+/** One take, read once although the API reports a leg for each side. */
+export type TradeRecord = {
+  t: number;
+  market: Hex;
+  maker: Address;
+  taker: Address;
+  group: Hex;
+  /** Whether the maker bought units, so the taker sold them (borrowed, or exited a loan). */
+  makerBuys: boolean;
+  units: number;
+  /** What the maker paid or received, which the settlement fee never touches. */
+  assets: number;
+  tx: Hex;
+};
+
+/** One Morpho Blue supply rate observation, as an annual yield. */
+export type BlueRateRecord = { t: number; supplyApy: number };

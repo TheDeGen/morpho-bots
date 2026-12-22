@@ -18,7 +18,7 @@ The desk trades USDC loans on Base and keeps idle cash in Morpho Blue. It earns 
 
 It remembers recent takes in each Market, and lends more cheaply where loans have been reselling well.
 
-`src/domain/strategy.ts` holds the whole decision as a pure function from what the desk sees to the
+[`strategy.ts`](../../packages/fixed-income/src/strategy.ts) holds the whole decision as a pure function from what the desk sees to the
 offers it wants. `DeskConfig` documents each setting, and [RESULTS.md](./RESULTS.md) what each was worth.
 
 ## Commands

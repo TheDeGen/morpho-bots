@@ -1,10 +1,9 @@
-import type { DeskMarket } from './desk';
 import type { FlowMemory } from './flow';
-import type { MarketView, Position } from './types';
+import type { LoanMarket, MarketView, Position } from './types';
 
 /** Builds what a strategy sees of one Market at `time`, the same way for a backtest and live. */
 export const marketViewOf = (
-  market: DeskMarket,
+  market: LoanMarket,
   time: number,
   seen: {
     position: Position;

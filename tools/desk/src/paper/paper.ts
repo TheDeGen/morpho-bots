@@ -1,23 +1,26 @@
+import type { DeskConfig, DeskView, MarketRecord } from '@repo/fixed-income';
 import type { Hex } from 'viem';
 
+import {
+  FlowMemory,
+  MorphoApiError,
+  deskStrategy,
+  fairRate,
+  marketViewOf,
+  readFloating,
+  readTakes,
+} from '@repo/fixed-income';
 import { mkdir } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import type { MarketRecord } from '../data/types';
 import type { DeskRules } from '../domain/desk';
 import type { Fill } from '../domain/portfolio';
-import type { DeskConfig } from '../domain/strategy';
-import type { DeskView } from '../domain/types';
 import type { ScannedBook } from '../scan/opportunities';
 import type { Saved } from './state';
 
 import { SimulatedDesk } from '../domain/desk';
-import { FlowMemory } from '../domain/flow';
-import { deskStrategy, fairRate } from '../domain/strategy';
-import { marketViewOf } from '../domain/view';
-import { DeskApiError } from '../errors';
 import { findOpportunities } from '../scan/opportunities';
-import { readBooks, readFloating, readOpenMarkets, readTakes } from './live';
+import { readBooks, readOpenMarkets } from './live';
 import { appendJournal, loadState, rememberFinds, saveState } from './state';
 
 /** The API reports a take some seconds after its block, so each poll stops short of now. */
@@ -163,7 +166,7 @@ export const paperTrade = async (options: PaperOptions) => {
       saved = await playRound(saved, options);
       await saveState(options.directory, saved);
     } catch (error) {
-      if (!(error instanceof DeskApiError)) throw error;
+      if (!(error instanceof MorphoApiError)) throw error;
       options.log(`skipped a round: ${error.message}`);
     }
   }

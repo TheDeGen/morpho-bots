@@ -1,9 +1,10 @@
+import type { MarketRecord, TradeRecord } from '@repo/fixed-income';
 import type { Address, Hex } from 'viem';
 
-import type { Dataset, MarketRecord, TradeRecord } from '../data/types';
-import type { LiveOffer } from './offers';
+import { makerTick, rateTick, tickPrice } from '@repo/fixed-income';
 
-import { makerTick, rateTick, tickPrice } from '../domain/rates';
+import type { Dataset } from '../data/types';
+import type { LiveOffer } from './offers';
 
 type Evidence = { times: number[]; funded: boolean[] };
 

@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import type { DeskQuote, Strategy } from '@repo/fixed-income';
 
-import type { DeskQuote, Strategy } from '../../src/domain/types';
+import { priceAt, rateTick, tickPrice } from '@repo/fixed-income';
+import { describe, expect, it } from 'vitest';
 
 import { backtest, RIVALS } from '../../src/backtest/engine';
 import { floatingAt } from '../../src/backtest/floating';
 import { prepareReplay } from '../../src/backtest/replay';
-import { priceAt, rateTick, tickPrice } from '../../src/domain/rates';
 import { dataset, DAY, MARKET, offerRecord, PERIOD, T0, tradeRecord } from '../fixtures';
 
 const rules = { ...RIVALS.passive, capture: { buy: 0.5, sell: 0.5 }, gas: 0 };

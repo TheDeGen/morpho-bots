@@ -1,3 +1,4 @@
+import { CONFIGS, deskStrategy, fairRate, readFloating } from '@repo/fixed-income';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
@@ -9,9 +10,7 @@ import { renderReport } from './backtest/report';
 import { middleAndWorst, walkForward } from './backtest/walk-forward';
 import { collect } from './data/collect';
 import { loadDataset, saveDataset } from './data/store';
-import { CONFIGS, deskStrategy, fairRate } from './domain/strategy';
 import { DeskDatasetError, DeskUsageError } from './errors';
-import { readFloating } from './paper/live';
 import { paperTrade } from './paper/paper';
 import { loadState } from './paper/state';
 import { renderStatus } from './paper/status';

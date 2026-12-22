@@ -1,10 +1,10 @@
+import type { FlowState, MarketRecord } from '@repo/fixed-income';
+
 import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 
-import type { MarketRecord } from '../data/types';
 import type { DeskState } from '../domain/desk';
-import type { FlowState } from '../domain/flow';
 import type { Opportunity } from '../scan/opportunities';
 
 import { DeskDatasetError } from '../errors';

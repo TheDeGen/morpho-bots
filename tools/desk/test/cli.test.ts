@@ -1,3 +1,4 @@
+import { CONFIGS } from '@repo/fixed-income';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -5,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 
 import { applySettings, runCli } from '../src/cli';
 import { loadDataset, saveDataset } from '../src/data/store';
-import { CONFIGS } from '../src/domain/strategy';
 import { DeskDatasetError, DeskUsageError } from '../src/errors';
 import { dataset, offerRecord, tradeRecord } from './fixtures';
 

@@ -1,15 +1,7 @@
 import { TickLib } from '@morpho-org/midnight-sdk';
 import { describe, expect, it } from 'vitest';
 
-import {
-  holdingRate,
-  makerTick,
-  priceAt,
-  rateAt,
-  rateTick,
-  tickPrice,
-  YEAR,
-} from '../../src/domain/rates';
+import { holdingRate, makerTick, priceAt, rateAt, rateTick, tickPrice, YEAR } from '../src/rates';
 
 describe('priceAt and rateAt', () => {
   it('discounts one unit at a simple rate', () => {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { FlowMemory } from '../../src/domain/flow';
-import { priceAt } from '../../src/domain/rates';
-import { DAY, MARKET, T0 } from '../fixtures';
+import { FlowMemory } from '../src/flow';
+import { priceAt } from '../src/rates';
+import { DAY, MARKET, T0 } from './fixtures';
 
 const SECONDS = 60 * DAY;
 const take = (t: number, rate: number, dollars = 1_000) => {

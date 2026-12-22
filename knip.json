@@ -33,6 +33,7 @@
     },
     "packages/telemetry": {},
     "packages/offers": {},
+    "packages/fixed-income": {},
     "packages/oxlint-plugin": {},
     "packages/swaps": {},
     "tools/realtime-app": {

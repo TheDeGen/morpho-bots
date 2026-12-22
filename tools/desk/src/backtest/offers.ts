@@ -1,8 +1,9 @@
+import type { TradeRecord } from '@repo/fixed-income';
 import type { Hex } from 'viem';
 
-import type { Dataset, OfferRecord, TradeRecord } from '../data/types';
+import { rateAt } from '@repo/fixed-income';
 
-import { rateAt } from '../domain/rates';
+import type { Dataset, OfferRecord } from '../data/types';
 
 /** The simple annual rate an offer stood at, `secondsToMaturity` before its Market matured. */
 export const offerRate = (offer: Pick<OfferRecord, 'rate' | 'price'>, secondsToMaturity: number) =>

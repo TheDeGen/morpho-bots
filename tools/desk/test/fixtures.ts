@@ -1,8 +1,9 @@
+import type { MarketRecord, TradeRecord } from '@repo/fixed-income';
 import type { Address, Hex } from 'viem';
 
 import { getAddress, pad, toHex } from 'viem';
 
-import type { Dataset, MarketRecord, OfferRecord, TradeRecord } from '../src/data/types';
+import type { Dataset, OfferRecord } from '../src/data/types';
 
 export const T0 = 1_790_000_000;
 export const DAY = 86_400;

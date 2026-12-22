@@ -1,15 +1,13 @@
+import type { DeskView, MarketRecord, Strategy } from '@repo/fixed-income';
 import type { Hex } from 'viem';
 
-import type { MarketRecord } from '../data/types';
+import { FlowMemory, marketViewOf, priceAt, tickPrice } from '@repo/fixed-income';
+
 import type { DeskRules } from '../domain/desk';
 import type { Portfolio } from '../domain/portfolio';
-import type { DeskView, Strategy } from '../domain/types';
 import type { Replay } from './replay';
 
 import { SimulatedDesk } from '../domain/desk';
-import { FlowMemory } from '../domain/flow';
-import { priceAt, tickPrice } from '../domain/rates';
-import { marketViewOf } from '../domain/view';
 import { blueBenchmark, floatingAt } from './floating';
 
 const HOUR = 3_600;

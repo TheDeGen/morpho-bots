@@ -40,6 +40,7 @@ repository's `quoter-*` tags by the workflows under [`.github/workflows/`](./.gi
 | [@repo/contracts](./packages/contracts/)                 | Shared contract ABIs and Executor sources                                        |
 | [@repo/kit](./packages/kit/)                             | Shared bot runtime: clients, logger, chain reads, signing effects, kernel signer |
 | [@repo/offers](./packages/offers/)                       | Maker offer-book model: prospective batching and negative-spread checks          |
+| [@repo/fixed-income](./packages/fixed-income/)           | The desk's lending strategy, pricing math and public market readers              |
 | [@repo/swaps](./packages/swaps/)                         | Multi-venue DEX quoting, routing, unwrap seam, and venue selection               |
 | [@repo/telemetry](./packages/telemetry/)                 | Opt-in OpenTelemetry pipeline: OTLP export, redacted undici spans, cycle spans   |
 | [@repo/typescript-config](./packages/typescript-config/) | Shared TypeScript configuration                                                  |

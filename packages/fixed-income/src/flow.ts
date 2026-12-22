@@ -1,6 +1,6 @@
 import type { Hex } from 'viem';
 
-import type { PublicTake } from './desk';
+import type { PublicTake } from './types';
 
 import { rateAt } from './rates';
 

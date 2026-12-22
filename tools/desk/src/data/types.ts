@@ -1,30 +1,5 @@
+import type { BlueRateRecord, MarketRecord, TradeRecord } from '@repo/fixed-income';
 import type { Address, Hex } from 'viem';
-
-/** One Midnight Market, in the dataset's plain form. Amounts everywhere are whole loan tokens. */
-export type MarketRecord = {
-  id: Hex;
-  /** Unix seconds. */
-  maturity: number;
-  collaterals: readonly Address[];
-  listed: boolean;
-  tickGranularity: number;
-  totalUnits: number;
-};
-
-/** One take, read once although the API reports a leg for each side. */
-export type TradeRecord = {
-  t: number;
-  market: Hex;
-  maker: Address;
-  taker: Address;
-  group: Hex;
-  /** Whether the maker bought units, so the taker sold them (borrowed, or exited a loan). */
-  makerBuys: boolean;
-  units: number;
-  /** What the maker paid or received, which the settlement fee never touches. */
-  assets: number;
-  tx: Hex;
-};
 
 /** One maker offer in one market, with its group's cap and the interval it could be taken in. */
 export type OfferRecord = {
@@ -50,9 +25,6 @@ export type OfferRecord = {
 
 /** Loss realized on one market's lenders by a liquidation. */
 export type BadDebtRecord = { t: number; market: Hex; units: number };
-
-/** One Morpho Blue supply rate observation, as an annual yield. */
-export type BlueRateRecord = { t: number; supplyApy: number };
 
 export type Dataset = {
   /** When collection started, so what happened later is absent. */

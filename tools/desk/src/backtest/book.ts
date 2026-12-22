@@ -1,10 +1,12 @@
+import type { MarketRecord, TradeRecord } from '@repo/fixed-income';
 import type { Address, Hex } from 'viem';
 
-import type { Dataset, MarketRecord, TradeRecord } from '../data/types';
+import { makerTick, rateTick, tickPrice } from '@repo/fixed-income';
+
+import type { Dataset } from '../data/types';
 import type { Funding } from './funding';
 import type { LiveOffer } from './offers';
 
-import { makerTick, rateTick, tickPrice } from '../domain/rates';
 import { inferFunding } from './funding';
 import { sideKey, withEnds } from './offers';
 

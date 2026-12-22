@@ -1,9 +1,11 @@
+import type { MarketRecord, TradeRecord } from '@repo/fixed-income';
 import type { Address, Hex } from 'viem';
 
-import type { Dataset, MarketRecord, TradeRecord } from '../data/types';
+import { rateAt, tickPrice } from '@repo/fixed-income';
+
+import type { Dataset } from '../data/types';
 import type { LiveOffer } from './offers';
 
-import { rateAt, tickPrice } from '../domain/rates';
 import { HistoricalBook, MINIMUM_OFFER } from './book';
 import { countUpTo, offerRate, sideKey, withEnds } from './offers';
 import { MINIMUM_REAL_RATE } from './replay';

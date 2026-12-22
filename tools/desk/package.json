@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@morpho-org/midnight-sdk": "catalog:",
+    "@repo/fixed-income": "workspace:*",
     "tsx": "catalog:",
     "viem": "catalog:",
     "zod": "catalog:"

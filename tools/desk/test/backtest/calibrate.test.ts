@@ -1,10 +1,10 @@
+import { priceAt } from '@repo/fixed-income';
 import { getAddress, pad } from 'viem';
 import { describe, expect, it } from 'vitest';
 
 import type { OfferRecord } from '../../src/data/types';
 
 import { measureCapture, measureResponse } from '../../src/backtest/calibrate';
-import { priceAt } from '../../src/domain/rates';
 import { dataset, DAY, groupId, offerRecord, RIVAL, T0, tradeRecord } from '../fixtures';
 
 const HOUR = 3_600;

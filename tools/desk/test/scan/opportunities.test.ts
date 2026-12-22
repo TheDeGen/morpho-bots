@@ -1,8 +1,8 @@
+import { makerTick, priceAt, tickPrice } from '@repo/fixed-income';
 import { describe, expect, it } from 'vitest';
 
 import type { ScannedBook } from '../../src/scan/opportunities';
 
-import { makerTick, priceAt, tickPrice } from '../../src/domain/rates';
 import { findOpportunities } from '../../src/scan/opportunities';
 import { DAY, MARKET, T0 } from '../fixtures';
 

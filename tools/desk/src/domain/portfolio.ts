@@ -1,8 +1,7 @@
+import type { Position } from '@repo/fixed-income';
 import type { Hex } from 'viem';
 
-import type { Position } from './types';
-
-import { YEAR } from './rates';
+import { YEAR } from '@repo/fixed-income';
 
 const FLAT: Position = { units: 0, value: 0 };
 

@@ -1,13 +1,12 @@
 import type { Address } from 'viem';
 
+import { VENUE, mapConcurrent, readAll, readApi } from '@repo/fixed-income';
 import { getAddress } from 'viem';
 import { z } from 'zod';
 
 import type { RawBook } from './books';
 import type { Opportunity } from './opportunities';
 
-import { mapConcurrent, readAll, readApi } from '../data/api';
-import { VENUE } from '../data/collect';
 import { bookSchema, scannedBook } from './books';
 import { findOpportunities } from './opportunities';
 

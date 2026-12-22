@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import type { DeskView, Strategy } from '@repo/fixed-income';
 
-import type { DeskView, Strategy } from '../../src/domain/types';
+import { rateTick, tickPrice } from '@repo/fixed-income';
+import { describe, expect, it } from 'vitest';
 
 import { RIVALS } from '../../src/backtest/engine';
 import { prepareReplay, windowOf } from '../../src/backtest/replay';
 import { foldsOf, middleAndWorst, walkForward } from '../../src/backtest/walk-forward';
-import { rateTick, tickPrice } from '../../src/domain/rates';
 import {
   dataset,
   DAY,

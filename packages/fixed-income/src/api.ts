@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 
-import { DeskApiError } from '../errors';
+import { MorphoApiError } from './errors';
 
 const ORIGIN = 'https://api.morpho.org';
 const ATTEMPTS = 5;
@@ -32,13 +32,13 @@ const readOnce = async (url: URL) => {
   const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!response.ok) {
     const { status } = response;
-    throw new DeskApiError(url.pathname, `status ${status}`, { status });
+    throw new MorphoApiError(url.pathname, `status ${status}`, { status });
   }
   const body: unknown = await response.json();
   return body;
 };
 
-/** Reads one public Morpho API resource, retrying with backoff. @throws DeskApiError at the last failure. */
+/** Reads one public Morpho API resource, retrying with backoff. @throws MorphoApiError at the last failure. */
 export const readApi = async (path: string, query: Query = {}) => {
   const url = new URL(path, ORIGIN);
   for (const [key, value] of Object.entries(query)) url.searchParams.set(key, String(value));
@@ -46,10 +46,10 @@ export const readApi = async (path: string, query: Query = {}) => {
     try {
       return await withSlot(() => readOnce(url));
     } catch (error) {
-      const isKnown = error instanceof DeskApiError;
+      const isKnown = error instanceof MorphoApiError;
       if (isKnown && (error.status === 404 || attempt >= ATTEMPTS)) throw error;
       if (attempt >= ATTEMPTS)
-        throw new DeskApiError(path, error instanceof Error ? error.message : 'unknown', {
+        throw new MorphoApiError(path, error instanceof Error ? error.message : 'unknown', {
           cause: error,
         });
       await sleep(500 * 2 ** attempt);

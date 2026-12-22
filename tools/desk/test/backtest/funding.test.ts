@@ -1,9 +1,9 @@
+import { priceAt } from '@repo/fixed-income';
 import { getAddress, pad } from 'viem';
 import { describe, expect, it } from 'vitest';
 
 import { inferFunding } from '../../src/backtest/funding';
 import { withEnds } from '../../src/backtest/offers';
-import { priceAt } from '../../src/domain/rates';
 import { DAY, groupId, marketRecord, offerRecord, RIVAL, T0, tradeRecord } from '../fixtures';
 
 const BROKE = getAddress(pad('0xc3', { size: 20 }));
