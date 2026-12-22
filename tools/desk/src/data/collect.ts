@@ -162,7 +162,6 @@ const readStatus = async (maker: Address, asOf: number, status: (typeof STATUSES
     chain_ids: VENUE.chainId,
     loan_assets: VENUE.loanToken,
     statuses: status,
-    sort_by: 'created_at',
     limit: 100,
   };
   const first = await readPage(path, groupSchema, { ...query, created_at_lte: asOf });
@@ -179,7 +178,7 @@ const readStatus = async (maker: Address, asOf: number, status: (typeof STATUSES
   return groups.flat();
 };
 
-/** Each status is its own query, since the API times out on a busy maker's combined history. */
+/** Each status is its own unsorted query: the API times out on a busy maker's history otherwise. */
 const readOffers = async (maker: Address, asOf: number) => {
   const groups: z.infer<typeof groupSchema>[] = [];
   for (const status of STATUSES) groups.push(...(await readStatus(maker, asOf, status)));

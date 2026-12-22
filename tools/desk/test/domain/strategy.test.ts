@@ -40,12 +40,13 @@ const takenAt = (quote: DeskQuote | undefined) =>
 const fair = fairRate({ floatingRate: 0.04, floatingAverage: 0.04 }, DEFAULT_CONFIG, SECONDS);
 const minimum = fair + DEFAULT_CONFIG.lendingEdge;
 const maximumResale = fair - DEFAULT_CONFIG.resaleEdge;
+const IMPROVEMENT = DEFAULT_CONFIG.improvementTicks * 4;
 
 describe('lending', () => {
-  it('beats the best rival by one tick while the rate clears the minimum', () => {
+  it('beats the best rival by its improvement while the rate clears the minimum', () => {
     const bestBidTick = tickOf(0.12, true);
     const { buy } = quotes(marketView({ bestBidTick }));
-    expect(rateTick(buy!, SECONDS, 4)).toBe(bestBidTick + 4);
+    expect(rateTick(buy!, SECONDS, 4)).toBe(bestBidTick + IMPROVEMENT);
   });
 
   it('never lends below the minimum, however low rivals go', () => {
@@ -84,10 +85,10 @@ describe('resale', () => {
     expect(quotes(marketView()).sell).toBeUndefined();
   });
 
-  it('undercuts a dear rival by one tick', () => {
+  it('undercuts a dear rival by its improvement', () => {
     const bestAskTick = tickOf(0.01, false);
     const { sell } = quotes(marketView({ position, bestAskTick }));
-    expect(rateTick(sell!, SECONDS, 4)).toBe(bestAskTick - 4);
+    expect(rateTick(sell!, SECONDS, 4)).toBe(bestAskTick - IMPROVEMENT);
   });
 
   it('never gives up more than the resale edge allows', () => {

@@ -10,8 +10,8 @@ The desk holds no key, signs nothing, and sends nothing onchain.
 
 The desk trades USDC loans on Base and keeps idle cash in Morpho Blue. It earns in two ways:
 
-- **Lend above Blue.** Borrowers accept fixed rates above what Blue pays lenders. The desk quotes one
-  price tick better than the best rival, but never below Blue's expected yield plus `termPremium` and
+- **Lend above Blue.** Borrowers accept fixed rates above what Blue pays lenders. The desk quotes
+  `improvementTicks` better than the best rival, but never below Blue's expected yield plus `termPremium` and
   `lendingEdge`.
 - **Resell below it.** Some lenders buy loans at rates under the desk's own. It offers every loan it
   holds, never above Blue's expected yield plus `termPremium` minus `resaleEdge`.
@@ -32,7 +32,7 @@ bun run desk paper paper-state --capital 10000
 
 - `collect` downloads every Market, take, and offer from the public API. It takes about ten minutes.
 - `backtest` prints the return beside what Blue alone would have paid.
-- `paper` decides every five minutes until stopped. It saves its state after each decision and
+- `paper` reads the market every five minutes until stopped, and requotes at most every four hours. It saves its state after each decision and
   resumes from it. `journal.ndjson` keeps each book, take, and offer it saw.
 
 ## How a backtest decides a fill
@@ -50,5 +50,7 @@ The API doesn't record everything, so parts of the past are inferred:
   maker until its next fill.
 - **Who else was there.** Makers that never traded are missing.
 
-A backtest also can't show how rivals would have answered the desk's quotes. `rivalReaction` and
-`fillShare` stress that. Paper trading has the same limit, but it reads real books.
+A backtest also can't show how rivals would have answered the desk's quotes, and that matters more
+than any setting: much of the profit comes from undercutting one active market maker. Read a result
+only beside the same period with `rivalTicks`, `rivalReaction`, and `fillShare` made harsher. Paper
+trading has the same limit, but it reads real books.

@@ -16,6 +16,8 @@ export type DeskConfig = {
   resaleEdge: number;
   /** Rate asked above the lending minimum when no rival bid sets one. */
   uncontestedMarkup: number;
+  /** Price ticks by which the desk beats the best rival. */
+  improvementTicks: number;
   /** Largest share of equity in one Market. */
   maximumMarketShare: number;
   /** Largest share of equity lent out, the rest staying in Blue. */
@@ -32,10 +34,16 @@ export type DeskConfig = {
   meanReversion: number;
 };
 
+/**
+ * Settings for about 10,000 USDC. The edges come from the middle of the range that did well from
+ * mid-August through October 2026. `improvementTicks` was raised from 1 after stress tests on later
+ * data too, because it holds up better when rivals answer.
+ */
 export const DEFAULT_CONFIG: DeskConfig = {
-  lendingEdge: 0.0125,
+  lendingEdge: 0.01,
   termPremium: 0.01,
-  resaleEdge: 0.0025,
+  resaleEdge: 0,
+  improvementTicks: 3,
   uncontestedMarkup: 0.01,
   maximumMarketShare: 0.5,
   maximumLentShare: 1,
@@ -64,7 +72,7 @@ const lendTick = (view: DeskView, market: MarketView, config: DeskConfig) => {
   const wanted =
     market.bestBidTick === undefined
       ? makerTick(priceAt(minimum + config.uncontestedMarkup, seconds), true, spacing)
-      : market.bestBidTick + spacing;
+      : market.bestBidTick + config.improvementTicks * spacing;
   const tick = Math.min(dearest, wanted);
   return market.bestAskTick !== undefined && tick >= market.bestAskTick ? undefined : tick;
 };
@@ -73,7 +81,10 @@ const resaleTick = (view: DeskView, market: MarketView, config: DeskConfig) => {
   const { secondsToMaturity: seconds, tickGranularity: spacing } = market;
   const maximum = Math.max(0, fairRate(view, config, seconds) - config.resaleEdge);
   const cheapest = makerTick(priceAt(maximum, seconds), false, spacing);
-  const wanted = market.bestAskTick === undefined ? cheapest : market.bestAskTick - spacing;
+  const wanted =
+    market.bestAskTick === undefined
+      ? cheapest
+      : market.bestAskTick - config.improvementTicks * spacing;
   return Math.max(cheapest, wanted, (market.bestBidTick ?? 0) + spacing);
 };
 

@@ -4,7 +4,7 @@ import type { PortfolioState } from './portfolio';
 import type { DeskQuote, DeskView, Strategy } from './types';
 
 import { Portfolio } from './portfolio';
-import { rateTick, tickPrice } from './rates';
+import { clampTick, rateTick, tickPrice } from './rates';
 
 /** How a simulated desk interacts with real flow. */
 export type DeskRules = {
@@ -15,10 +15,14 @@ export type DeskRules = {
   fillShare: number;
   /** Cost of one publication, with the cancellation it implies, in USDC. */
   gas: number;
+  /** Shortest time between two publications, in seconds. Each costs gas and few takes come so soon. */
+  requoteInterval: number;
   /** Seconds after maturity until lenders can redeem at par. */
   redemptionDelay: number;
   /** Seconds after a fill in which rivals are assumed to have beaten the desk in that Market. */
   rivalReaction: number;
+  /** Ticks by which rivals are assumed to answer, so the desk must beat a taken price by more. */
+  rivalTicks: number;
 };
 
 type DeskMarket = { id: Hex; maturity: number; tickGranularity: number };
@@ -39,6 +43,8 @@ type LiveQuote = DeskQuote & { from: number; until?: number };
 export type DeskState = {
   time: number;
   publications: number;
+  /** When the desk last published, absent before its first time. */
+  published?: number;
   portfolio: PortfolioState;
   live: readonly LiveQuote[];
 };
@@ -76,6 +82,7 @@ export class SimulatedDesk {
   readonly #beaten = new Map<string, number>();
   #live: LiveQuote[] = [];
   #time: number;
+  #published: number | undefined;
 
   constructor(
     strategy: Strategy,
@@ -86,6 +93,7 @@ export class SimulatedDesk {
     this.portfolio = state ? Portfolio.restore(state.portfolio) : new Portfolio(rules.capital);
     if (state) this.#live = state.live.map((quote) => ({ ...quote }));
     this.publications = state?.publications ?? 0;
+    this.#published = state?.published;
     this.#strategy = strategy;
     this.#rules = rules;
     this.#markets = new Map(context.markets.map((market) => [market.id, market]));
@@ -98,7 +106,13 @@ export class SimulatedDesk {
 
   snapshot(): DeskState {
     const portfolio = this.portfolio.snapshot();
-    return { time: this.#time, publications: this.publications, portfolio, live: this.#live };
+    return {
+      time: this.#time,
+      publications: this.publications,
+      ...(this.#published === undefined ? {} : { published: this.#published }),
+      portfolio,
+      live: this.#live,
+    };
   }
 
   /** Offers takers can reach now or will once published. */
@@ -118,9 +132,11 @@ export class SimulatedDesk {
     this.#time = time;
   }
 
-  /** Replaces the resting quotes with the strategy's, unless they barely changed. */
+  /** Replaces the resting quotes with the strategy's, unless they barely changed or are too new. */
   decide(view: DeskView) {
     const { time } = view;
+    const { requoteInterval } = this.#rules;
+    if (this.#published !== undefined && time < this.#published + requoteInterval) return;
     const wanted = this.#strategy(view);
     const resting = this.#live.filter((quote) => reachable(quote, time));
     if (unchanged(resting, wanted)) return;
@@ -130,6 +146,7 @@ export class SimulatedDesk {
       ...wanted.map((quote) => ({ ...quote, from })),
     ];
     this.publications += 1;
+    this.#published = time;
     this.portfolio.spendGas(this.#rules.gas);
   }
 
@@ -148,7 +165,9 @@ export class SimulatedDesk {
     if (!quote || !market) return;
     const tick = rateTick(quote, market.maturity - take.t, market.tickGranularity);
     const price = tickPrice(tick);
-    if (take.makerBuys ? price <= take.price + SAME : price >= take.price - SAME) return;
+    const answer = this.#rules.rivalTicks * market.tickGranularity;
+    const margin = tickPrice(clampTick(take.makerBuys ? tick - answer : tick + answer));
+    if (take.makerBuys ? margin <= take.price + SAME : margin >= take.price - SAME) return;
     const affordable = take.makerBuys
       ? this.portfolio.cash / price
       : this.portfolio.position(take.market).units;

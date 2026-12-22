@@ -12,7 +12,9 @@ export const DEFAULT_RULES: DeskRules = {
   latency: 60,
   fillShare: 0.5,
   gas: 0.02,
+  requoteInterval: 4 * HOUR,
   redemptionDelay: 2 * HOUR,
+  rivalTicks: 0,
   rivalReaction: 0,
 };
 

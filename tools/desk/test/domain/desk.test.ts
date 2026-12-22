@@ -24,7 +24,11 @@ const view = (time: number): DeskView => ({
 const take = (t: number) => ({ t, market: MARKET, makerBuys: true, units: 100, price: 0.9 });
 
 const newDesk = (strategy: Strategy, state?: DeskState) =>
-  new SimulatedDesk(strategy, DEFAULT_RULES, { start: T0, markets, ...(state ? { state } : {}) });
+  new SimulatedDesk(
+    strategy,
+    { ...DEFAULT_RULES, requoteInterval: 300 },
+    { start: T0, markets, ...(state ? { state } : {}) },
+  );
 
 describe('SimulatedDesk', () => {
   it('pays to publish only when its quotes change', () => {
@@ -36,6 +40,16 @@ describe('SimulatedDesk', () => {
     desk.decide(view(T0 + 600));
     expect(desk.publications).toBe(2);
     expect(desk.portfolio.gas).toBeCloseTo(2 * DEFAULT_RULES.gas, 12);
+  });
+
+  it('waits between publications, however much the market moves', () => {
+    const rates = [0.06, 0.08, 0.1];
+    const desk = newDesk(() => lend(rates.shift()!)(view(T0)));
+    desk.decide(view(T0));
+    desk.decide(view(T0 + 299));
+    expect(desk.publications).toBe(1);
+    desk.decide(view(T0 + 300));
+    expect(desk.publications).toBe(2);
   });
 
   it('keeps the old quote takeable until the new one is published', () => {

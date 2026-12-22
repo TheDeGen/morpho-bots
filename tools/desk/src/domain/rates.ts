@@ -25,6 +25,9 @@ export const tickPrice = (tick: number) => {
   return price;
 };
 
+/** The nearest tick inside Midnight's range. */
+export const clampTick = (tick: number) => Math.min(MAX_TICK, Math.max(0, tick));
+
 /** Absorbs floating-point error, far below the protocol's own 1e-6 price step. */
 const PRICE_EPSILON = 1e-10;
 

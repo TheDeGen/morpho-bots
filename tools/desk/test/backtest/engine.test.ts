@@ -74,6 +74,11 @@ describe('fills', () => {
     expect(run(quote(), { data, rules: beaten }).portfolio.fills).toHaveLength(1);
   });
 
+  it('must beat the taken price by more than rivals would answer', () => {
+    expect(run(quote(), { rules: { rivalTicks: 3 } }).portfolio.fills).toHaveLength(1);
+    expect(run(quote(), { rules: { rivalTicks: 50 } }).portfolio.fills).toEqual([]);
+  });
+
   it('ignores takes of offers the public could not see', () => {
     const hidden = { offers: [offerRecord({ restricted: true })], trades };
     expect(run(quote(), { data: hidden }).portfolio.fills).toEqual([]);
