@@ -130,3 +130,53 @@ desk later. It isn't worth delaying the pilot for.
 earned 3 USDC, where Blue alone would have paid 54, and BTC's fall cost 854. With a 50% crash added on
 1 December the loan reached 85% of the collateral, one point from liquidation. Nobody bought loans
 backed by wstETH at all. The same lenders pay the desk more when it resells loans it holds.
+
+## Hedged and directional books
+
+Studied on 24 December with hourly Hyperliquid funding from May 2023, and Binance prices and funding
+from 2020. These were one-off studies outside `tools/desk`: nothing here is built, and no command
+reproduces it. "Hedged" means long BTC and short the same amount of BTC perpetuals, which earns the
+funding that longs pay.
+
+**How much money the lending desk can use.** One continuous run from 1 August to 22 December, a year:
+
+| Capital | `measured` | `cautious` | Blue |
+| ------- | ---------- | ---------- | ---- |
+| 10,000  | 34.1%      | 13.8%      | 4.6% |
+| 25,000  | 21.9%      | 10.6%      | 4.6% |
+| 50,000  | 14.4%      | 8.2%       | 4.6% |
+
+**Earning funding, hedged: yes, for money the desk can't use.** Return a year, always invested:
+
+| Book                                                      | 2024  | 2025  | 2026 to June | 2026 from July |
+| --------------------------------------------------------- | ----- | ----- | ------------ | -------------- |
+| BTC, 30% margin, no loan                                  | 20.5% | 8.2%  | 2.2%         | 6.0%           |
+| BTC, borrowing half its value on Midnight at a fixed rate | 30.2% | 9.5%  | -0.3%        | 6.9%           |
+| BTC, Hyperliquid portfolio margin                         | 33.7% | 11.6% | 3.0%         | 9.1%           |
+| HYPE, Hyperliquid portfolio margin                        | none  | 24.0% | 8.2%         | 10.9%          |
+
+- Before July 2026 the Midnight row assumes 6%, and the portfolio margin rows assume today's 5% loan
+  rate. Neither product existed for most of that time.
+- Funding was below Blue's rate from February to May 2026. Entering only when it had been high for a
+  week cost more in fees than it saved from July on.
+- Hyperliquid lends USDC against BTC at 5%, under the 6.1% that borrowers pay on Midnight. So Midnight
+  isn't the cheapest place to finance this. Its advantage is that the rate is fixed.
+- The hedge removes price risk, not the risk of the exchange, the bridge or the wrapped token.
+- ZEC and PUMP pay more, but their price jumps would have liquidated the short.
+
+**Selling loans before owning them, against hedged BTC: no.** It would make the desk two-sided even
+with no inventory. At 10,000 USDC it cut the middle period from 42.5% to about 33%, because the hedge
+ties up money that lending uses better. At 50,000 and 100,000 it added nothing either.
+
+**Betting on interest rates: no.** Borrowing at Midnight's fixed rate to sit in Blue made 0.6 points a
+year in August and lost 0.2 to 1.3 points from October on. Buying loans on sale with money borrowed in
+Blue lost in every month. Changes in funding barely predict changes in Blue's rate.
+
+**Following the trend in BTC and ETH: a small sleeve, for a real risk.** The average of six standard
+look-backs, from 20 to 180 days, long or short, sized to 25% volatility. None was picked for its result.
+
+- From 2024 it made 10.8% a year with Hyperliquid's funding, and at worst fell 21%.
+- Sized to 10% volatility, a year should bring about 5%, between -7% and 18% nine times in ten. About
+  one year in four loses money.
+- It doesn't move with the desk's profits (correlation -0.02).
+- August to December was much better than that, so a combined backtest over those months flatters it.
