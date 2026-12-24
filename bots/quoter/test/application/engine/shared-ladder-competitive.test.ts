@@ -132,6 +132,33 @@ describe('a ladder priced on both sides', () => {
     expect(Object.keys(request(filled, 2)!)).toContain('buys');
   });
 
+  test('refills an offer that is nearly used up, at its standing rate', () => {
+    const published = request(reading())!;
+    const left = (remainingUnits: bigint) => {
+      const seen = reading({ cash: 950n }, holding(published, false));
+      const consumption = [
+        {
+          groupId,
+          marketId: a,
+          side: 'higher' as const,
+          groupRateBps: 612n,
+          maxUnits: 500n,
+          consumed: 500n - remainingUnits,
+          remainingUnits,
+        },
+      ];
+      const active = { ok: true as const, value: { consumption } };
+      const members = { ...seen.members, [a]: { ...seen.members[a]!, active } };
+      return request({ ...seen, members });
+    };
+    expect(left(125n)).toBeUndefined();
+    const { buys } = left(124n)!;
+    expect(buys!.map((quote) => quote.higher)).toEqual([
+      [{ index: 0, rateBps: 612n, assets: 500n }],
+      [{ index: 0, rateBps: 700n, assets: 500n }],
+    ]);
+  });
+
   test('publishes again at once when its offers are gone', () => {
     const published = request(reading())!;
     const gone = reading({}, { ...holding(published, false), held: {} });
@@ -153,9 +180,9 @@ describe('a ladder priced on both sides', () => {
 });
 
 describe('a market that holds all it may', () => {
-  test('leaves the shared buys to the others', () => {
+  test.each([0n, 124n])('leaves the shared buys to the others with room for %s', (room) => {
     const seen = reading({ credit: 495n, cash: 505n });
-    const full = { ...state(505n, 495n), targetMarketCapacityAssets: 0n };
+    const full = { ...state(505n, 495n), higherRateCapacityAssets: room };
     const members = { ...seen.members, [a]: member(a, full) };
     const { buys, [sellsA]: sells } = request({ ...seen, members })!;
     expect(buys!.map((quote) => quote.marketId)).toEqual([b]);

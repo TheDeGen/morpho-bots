@@ -43,9 +43,10 @@ bun run desk paper paper-state --capital 10000
 
 - `collect` downloads every Market, take, and offer from the public API. It takes about ten minutes.
 - `backtest` prints the return beside what Blue alone would have paid.
-- `paper` reads the market every five minutes until stopped, and requotes at most every four hours. It
-  saves its state after each round and resumes from it. A `journal-DATE.ndjson.gz` for each day keeps
-  every book, take, and publication it saw; `zcat` reads it.
+- `paper` reads the market every five minutes until stopped, works out new prices every four hours, and
+  refills an offer that is nearly used up in between. It saves its state after each round and resumes
+  from it. A `journal-DATE.ndjson.gz` for each day keeps every book, take, and publication it saw;
+  `zcat` reads it.
 - `status` compares one or more paper desks with what Blue alone would have paid.
 - `evaluate` compares a strategy with the `baseline` on two-week periods, under each rival case.
 - `scan` looks through every book on every chain for offers worth taking now. It takes nothing.

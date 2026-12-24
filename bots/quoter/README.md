@@ -1304,15 +1304,16 @@ little over it, within what Blue pays, what resale demand allows, and what repai
 - **Reads.** Rival offers, takes, repayments and Blue's rate come from the public Morpho API. The
   maker's own offers and those under 10 USDC are left out.
 - **Holding.** Rates stand for `requoteSeconds`, from `900` to `86400`, and the desk keeps its offers
-  through fills until then. It still withdraws at once a side it may no longer quote.
+  through fills until then. It refills one at the standing rate once under a quarter of what it would
+  now offer is left, and still withdraws at once a side it may no longer quote.
 - **Failure.** New rates are read in the background. While that fails the last ones stand for an hour
   past their time; then the reference fails, which halts the bot and withdraws every offer.
 - **Floor.** `minimumEquityAssets` is required. The bot halts with `equity-below-minimum` once the
   maker's cash, Blue supply and credit are worth less. Credit is discounted at the fair rate, which
   comes from Blue's rate and no offer. The floor must be at least 90% of `maximumTotalExposureAssets`. A desk
   with a floor also halts, with `loss-factor-moved`, when the loss-factor guard trips for a member.
-- **Full members.** A member with less market room than the smallest offer leaves the shared buys, so
-  that it doesn't hold back the others.
+- **Full members.** A member with less room than the smallest offer, or than a quarter of the roomiest
+  member's, leaves the shared buys, so that it doesn't hold back the others.
 - **Limits.** Only USDC on Base, at most 1,000 USDC of `maximumTotalExposureAssets`, and only for a
   `sharedLendBudget` whose members all use it. Each member needs a `sellOnlyFrom`. `rungCount` must be
   `1`, and `quotePremiumBps` and `movementToleranceBps` `0`. `maturityPremium`, `inventorySkew`,

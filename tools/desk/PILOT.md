@@ -103,6 +103,7 @@ Never add `-v` to `down` while offers may be live: it erases the pilot's record 
 
 ## Judging it
 
-After two weeks at 1,000 USDC, compare it with the `normal` and `cautious` paper desks over the same
+At 1,000 USDC the backtest made about 6 USDC a week in the `cautious` case and 25 under `measured`
+rivals. After two weeks, compare the pilot with the `normal` and `cautious` paper desks over the same
 days. Raise the cap only if the pilot beat Blue after gas and landed between the two. If it did worse
 than `cautious`, the simulator is wrong about something, so find out what before adding money.

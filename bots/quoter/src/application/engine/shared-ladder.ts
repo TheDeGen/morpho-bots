@@ -280,14 +280,20 @@ type Member = Readonly<{
 const offerFloor = ({ config, market }: Member) =>
   market.minimumOfferUnits ?? config.minimumOfferAssets;
 
+/** One over the share of a full offer that is too little to go on quoting. */
+const REFILL_DIVISOR = 4n;
+
 /**
- * Whether a member priced by both sides holds all it may, so that it leaves the shared buys rather
- * than shrinking every other member's to nothing.
+ * Whether a member priced by both sides holds nearly all it may, so that it leaves the shared buys
+ * rather than shrinking every other member's to what it has room for.
+ * @param largest - The most room any posting member has.
  */
-const isFull = (member: Member) =>
-  member.reference.sideRates !== undefined &&
-  (member.market.targetMarketCapacityAssets ?? member.config.targetMarketExposureAssets) <
-    offerFloor(member);
+const isFull = (member: Member, largest: bigint) => {
+  if (member.reference.sideRates === undefined) return false;
+  const room = roomOf(member.config, member.market);
+  const floor = offerFloor(member);
+  return room * REFILL_DIVISOR < largest || (room < floor && floor <= largest);
+};
 
 /** What a shared desk desires now, per component, and the member binding its shared budget. */
 type SharedTarget = Readonly<{
@@ -365,7 +371,11 @@ const sharedTarget = (
       },
     ];
   }
-  const buyers = members.filter((member) => posting.has(member.marketId) && !isFull(member));
+  const posters = members.filter((member) => posting.has(member.marketId));
+  const largest = posters
+    .map((member) => roomOf(member.config, member.market))
+    .reduce((most, room) => (room > most ? room : most), 0n);
+  const buyers = posters.filter((member) => !isFull(member, largest));
   if (buyers.length === 0)
     return { components: { ...components, [BUYS_COMPONENT]: [] }, derived, withdrawn };
   const rooms = buyers.map((member) => ({
@@ -425,23 +435,57 @@ const isSamePublication = (held: LadderQuoteSet, wanted: LadderQuoteSet) =>
   (held.lower.length === 0 || wanted.lower.length > 0) &&
   (held.higher.length === 0 || wanted.higher.length > 0);
 
+const wantedAssets = (quotes: readonly LadderQuoteSet[]) =>
+  quotes
+    .flatMap((quote) => [...quote.lower, ...quote.higher])
+    .reduce((most, rung) => (rung.assets > most ? rung.assets : most), 0n);
+
+/**
+ * Whether takers left under a quarter of what a component would now offer.
+ * @param quotes - The component's desired quotes, one rung a side, which share one cap.
+ * @param remaining - What its held groups have left, or nothing while that was not read.
+ */
+const ranOut = (quotes: readonly LadderQuoteSet[], remaining: bigint | undefined) =>
+  remaining !== undefined && remaining * REFILL_DIVISOR < wantedAssets(quotes);
+
 /**
  * Whether a component priced by both sides keeps its offers although fills or new credit would
  * resize them, since each publication costs gas and its rates have not been read anew.
  * @remarks It never holds back a withdrawal: a side the desk no longer wants, or a component whose
- * offers are gone, is replaced at once.
+ * offers are gone or have {@link ranOut}, is replaced at once, at the standing rates.
  */
 const holdsPublication = (
   retained: RetainedComponent | undefined,
   quotes: readonly LadderQuoteSet[],
-  { heldGroups, priced }: { heldGroups: number; priced: ReadonlySet<Hex> },
+  {
+    heldGroups,
+    remaining,
+    priced,
+  }: { heldGroups: number; remaining: bigint | undefined; priced: ReadonlySet<Hex> },
 ) =>
   retained !== undefined &&
   quotes.length > 0 &&
   quotes.every((quote) => priced.has(quote.marketId)) &&
   retained.quotes.length === quotes.length &&
+  !ranOut(quotes, remaining) &&
   (rungCount(retained.quotes) === 0 || heldGroups > 0) &&
   retained.quotes.every((held) => quotes.some((wanted) => isSamePublication(held, wanted)));
+
+/** Units takers can still take from a component's held groups, or nothing when one was not read. */
+const remainingOf = (reading: SharedLadderReading, componentId: string) => {
+  if (!reading.holdings.ok) return undefined;
+  const left = new Map<string, bigint>();
+  for (const { active } of Object.values(reading.members))
+    for (const group of active?.ok ? active.value.consumption : [])
+      left.set(group.groupId.toLowerCase(), group.remainingUnits);
+  let total = 0n;
+  for (const { groupId } of reading.holdings.value.held[componentId] ?? []) {
+    const units = left.get(groupId.toLowerCase());
+    if (units === undefined) return undefined;
+    total += units;
+  }
+  return total;
+};
 
 /**
  * Whether a desk with an equity floor is worth less than it. Credit counts at its fair rate, so
@@ -673,7 +717,9 @@ const plan = (input: SharedInput): Planned => {
       return true;
     const retained = holdings.retained[componentId];
     const heldGroups = (holdings.held[componentId] ?? []).length;
-    if (holdsPublication(retained, quotes, { heldGroups, priced: sidePriced })) return true;
+    const remaining = holdings.running ? undefined : remainingOf(reading, componentId);
+    if (holdsPublication(retained, quotes, { heldGroups, remaining, priced: sidePriced }))
+      return true;
     return (
       retained !== undefined &&
       retained.intact &&

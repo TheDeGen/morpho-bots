@@ -48,6 +48,7 @@ const RIVAL_SELL_TICK = BigInt(
 const REFRESH_MS = 1_000;
 const CAPITAL = 1_000_000_000n;
 const LENT = 200_000_000n;
+const LENT_AGAIN = 190_000_000n;
 
 /** The market the fork actions trade in, and one with the same terms that matures a month later. */
 const MARKETS = [
@@ -205,18 +206,19 @@ describe('a competitive ladder on a pinned Base fork', () => {
     engine = running;
     let halted: string | undefined;
     void running.stopped.then((stop) => (halted = stop.halt ?? stop.reason));
-    /** Waits for `count` offers of our own, re-reading the world at the pace a live run does. */
-    const settledWith = async (count: number) => {
-      const reached = async () => (await ownOffers()).length === count && running.steady();
+    /** Waits until `reached` and at rest, re-reading the world at the pace a live run does. */
+    const settled = async (reached: () => Promise<boolean>, what: string) => {
       const wait = async () => {
-        while (!(await reached())) {
+        while (!((await reached()) && running.steady())) {
           if (halted !== undefined) throw new Error(`The bot stopped: ${halted}`);
           running.refresh();
           await sleep(REFRESH_MS);
         }
       };
-      await whileMining(fork, wait(), { what: `${count} live offers of our own` });
+      await whileMining(fork, wait(), { what });
     };
+    const settledWith = (count: number) =>
+      settled(async () => (await ownOffers()).length === count, `${count} live offers of our own`);
 
     await settledWith(2);
     const lends = await ownOffers();
@@ -234,7 +236,19 @@ describe('a competitive ladder on a pinned Base fork', () => {
     expect(resale.tick).toBeLessThan(RIVAL_SELL_TICK);
     expect(offers.find((offer) => offer.buy)!.group).toBe(lend!.group);
 
-    await setCash(CAPITAL - LENT - 100_000_000n);
+    // Too little room is left here, so the other market refills without it.
+    await takeMakerLend(fork, router, LENT_AGAIN);
+    await followHead(fork);
+    const refilled = async () => {
+      const buys = (await ownOffers()).filter((offer) => offer.buy);
+      return buys.length === 1 && buys[0]!.group !== lend!.group;
+    };
+    await settled(refilled, 'the other market to refill');
+    const [buy] = (await ownOffers()).filter((offer) => offer.buy);
+    expect(buy!.market.maturity).toBe(BigInt(MARKETS[1].maturity));
+    expect(buy!.maxUnits).toBeGreaterThan(490_000_000n);
+
+    await setCash(CAPITAL - LENT - LENT_AGAIN - 100_000_000n);
     await fork.client.mine({ blocks: 1 });
     await followHead(fork);
     running.refresh();

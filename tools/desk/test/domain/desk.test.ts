@@ -24,7 +24,7 @@ const view = (time: number): DeskView => ({
 
 const take = (t: number) => ({ t, market: MARKET, makerBuys: true, units: 100, price: 0.9 });
 
-const rules = { ...RIVALS.passive, requoteInterval: 300 };
+const rules = { ...RIVALS.passive, requoteInterval: 300, refillShare: 0 };
 const newDesk = (strategy: Strategy, state?: DeskState, overrides: Partial<DeskRules> = {}) =>
   new SimulatedDesk(
     strategy,
@@ -101,5 +101,22 @@ describe('SimulatedDesk', () => {
     expect(resumed.portfolio.fills).toHaveLength(1);
     resumed.offer(take(T0 + 3_800));
     expect(resumed.portfolio.fills).toHaveLength(2);
+  });
+
+  it('refills an offer that ran out before new prices are due, at the standing one', () => {
+    const rates = [0.06, 0.08, 0.1, 0.12];
+    const overrides = { requoteInterval: 14_400, refillShare: 0.25, latency: 0, gas: 0 };
+    const desk = newDesk(() => lend(rates.shift()!)(view(T0)), undefined, overrides);
+    desk.decide(view(T0));
+    desk.offer({ ...take(T0 + 60), units: 500 });
+    desk.decide(view(T0 + 300));
+    expect(desk.publications).toBe(1);
+    desk.offer({ ...take(T0 + 360), units: 500 });
+    const resumed = newDesk(() => lend(rates.shift()!)(view(T0)), desk.snapshot(), overrides);
+    resumed.decide(view(T0 + 600));
+    expect(resumed.publications).toBe(2);
+    expect(resumed.resting).toMatchObject([{ rate: 0.06, units: 1_000 }]);
+    resumed.decide(view(T0 + 14_400));
+    expect(resumed.resting).toMatchObject([{ rate: 0.12 }]);
   });
 });

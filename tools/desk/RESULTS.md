@@ -95,9 +95,59 @@ strategies, which takes `baseline` to 25.5% under `measured` rivals and 7.5% in 
 Requoting hourly instead of every four hours was tried again on top of this. It hurt the worst period
 and the `cautious` case, so it was dropped again.
 
+## Trading faster
+
+The tables above start every period at midnight. Starting a few hours later moves the middle period by
+a few points, so these figures are averages over four to six start times.
+
+Refilling republishes an offer once under a quarter of it is left, instead of leaving it nearly empty
+for up to four hours. It keeps the standing price until new ones are due.
+
+| Rivals     | Without, middle | average | With, middle | average |
+| ---------- | --------------- | ------- | ------------ | ------- |
+| `measured` | 40.4%           | 43.8%   | 44.5%        | 54.1%   |
+| `active`   | 36.1%           | 38.1%   | 37.6%        | 43.2%   |
+| `cautious` | 10.7%           | 11.0%   | 11.0%        | 11.0%   |
+
+It is **kept**. It takes 6 to 10 publications a day, not 6. In the `cautious` case it makes no real
+difference: `desk evaluate`, which uses one start time, puts that middle at 10.9%, from 11.1%.
+
+Three more ideas were tried on top of it. Here refills also took new prices, which changes little. The
+last columns are one run from 1 August to 22 December.
+
+| Setting                                    | `measured` middle | average | whole run | `cautious` middle | average | whole run |
+| ------------------------------------------ | ----------------- | ------- | --------- | ----------------- | ------- | --------- |
+| Refilling alone                            | 45.4%             | 55.2%   | 38.6%     | 11.3%             | 11.0%   | 9.0%      |
+| Answering a rival within minutes           | 45.2%             | 55.6%   | 37.6%     | 10.9%             | 11.2%   | 9.4%      |
+| Lending more cheaply where borrowers repay | 46.3%             | 52.3%   | 35.1%     | 11.4%             | 12.2%   | 9.4%      |
+
+- **Answering rivals: dropped.** It lowered the middle in both cases.
+- **Preferring Markets where borrowers repay early (`repaidPull` 0.25): dropped, against the rule
+  above.** It passed on the middle period by about a point, but lost 3 points on the average and on
+  the whole run under `measured` rivals, and a milder setting of 0.1 lowered the middle. That looks
+  like luck. It did help in the `cautious` and `active` cases, so it is worth another look on new data.
+- **Keeping a fifth to a half of the money back for repaid cash: dropped.** It lowered the middle in
+  every case, from a single start time.
+- **Racing for repaid cash: not built.** Borrowers repaid 10.3 million USDC early after 31 August. Only
+  8% of it was withdrawn within 15 minutes, and a third within six hours, so checking every few minutes
+  is enough. What limits the desk is money: in September and October it had almost none left to lend
+  for about half the time that such cash was waiting.
+
+One continuous run from 1 August to 22 December, a year, with refilling:
+
+| Capital | `measured` | `cautious` | Blue |
+| ------- | ---------- | ---------- | ---- |
+| 1,000   | 128.8%     | 29.9%      | 4.6% |
+| 10,000  | 43.2%      | 14.1%      | 4.6% |
+| 25,000  | 24.3%      | 10.6%      | 4.6% |
+| 50,000  | 16.0%      | 8.2%       | 4.6% |
+
+Small sums earn high rates because little money is enough to catch the best trades. Those trades don't
+grow with it.
+
 ## How far to trust this
 
-These eight periods were used to choose among roughly 150 settings, so expect less than they show. The
+These eight periods were used to choose among roughly 170 settings, so expect less than they show. The
 held-back data is the fair test.
 
 ## Other opportunities
@@ -138,13 +188,8 @@ from 2020. These were one-off studies outside `tools/desk`: nothing here is buil
 reproduces it. "Hedged" means long BTC and short the same amount of BTC perpetuals, which earns the
 funding that longs pay.
 
-**How much money the lending desk can use.** One continuous run from 1 August to 22 December, a year:
-
-| Capital | `measured` | `cautious` | Blue |
-| ------- | ---------- | ---------- | ---- |
-| 10,000  | 34.1%      | 13.8%      | 4.6% |
-| 25,000  | 21.9%      | 10.6%      | 4.6% |
-| 50,000  | 14.4%      | 8.2%       | 4.6% |
+The lending desk earns less the more money it has, as [the table above](#trading-faster) shows, so these
+were tested as uses for the rest.
 
 **Earning funding, hedged: yes, for money the desk can't use.** Return a year, always invested:
 

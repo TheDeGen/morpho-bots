@@ -21,8 +21,15 @@ export type DeskRules = {
   response: { buy: RivalResponse; sell: RivalResponse };
   /** Cost of one publication, with the cancellation it implies, in USDC. */
   gas: number;
-  /** Shortest time between two publications, in seconds. Each costs gas and few takes come so soon. */
+  /** Seconds that prices stand before the desk works out new ones. */
   requoteInterval: number;
+  /**
+   * An offer with less than this share left of what the desk would now offer is refilled at its
+   * standing price; 0 never is.
+   */
+  refillShare: number;
+  /** Shortest time between two publications, in seconds. Each costs gas. */
+  refillInterval: number;
   /** Seconds after maturity until lenders can redeem at par. */
   redemptionDelay: number;
   /** Seconds after a fill in which rivals are assumed to have beaten the desk in that Market. */
@@ -47,6 +54,10 @@ export type DeskState = {
   publications: number;
   /** When the desk last published, absent before its first time. */
   published?: number;
+  /** When its prices were last worked out, absent in a state saved before it refilled offers. */
+  priced?: number;
+  /** The standing rate of each Market side, until then. */
+  rates?: readonly (readonly [string, number])[];
   portfolio: PortfolioState;
   /** When each Market side stops counting as lost to rivals. */
   beaten: readonly (readonly [string, number])[];
@@ -65,6 +76,9 @@ const MINIMUM_REDEMPTION = 10;
 
 /** Prices closer than this are equal: takes round assets to whole USDC units. */
 const SAME = 1e-7;
+
+const sideOf = ({ market, makerBuys }: Pick<DeskQuote, 'market' | 'makerBuys'>) =>
+  `${market}:${makerBuys}`;
 
 const isSameRate = (item: DeskQuote, quote: DeskQuote) =>
   item.market === quote.market &&
@@ -100,6 +114,8 @@ export class SimulatedDesk {
   #live: LiveQuote[] = [];
   #time: number;
   #published: number | undefined;
+  #priced: number | undefined;
+  #rates: Map<string, number>;
 
   constructor(
     strategy: Strategy,
@@ -111,6 +127,8 @@ export class SimulatedDesk {
     if (state) this.#live = state.live.map((quote) => ({ ...quote }));
     this.publications = state?.publications ?? 0;
     this.#published = state?.published;
+    this.#priced = state?.priced;
+    this.#rates = new Map(state?.rates);
     this.#contest = { taken: 0, won: 0, ...state?.contest };
     this.#beaten = new Map(state?.beaten);
     this.#strategy = strategy;
@@ -129,6 +147,8 @@ export class SimulatedDesk {
       time: this.#time,
       publications: this.publications,
       ...(this.#published === undefined ? {} : { published: this.#published }),
+      ...(this.#priced === undefined ? {} : { priced: this.#priced }),
+      rates: [...this.#rates],
       portfolio,
       beaten: [...this.#beaten].filter(([, until]) => until > this.#time),
       live: this.#live,
@@ -167,14 +187,20 @@ export class SimulatedDesk {
     return withdrawn;
   }
 
-  /** Replaces the resting quotes with the strategy's, unless they barely changed or are too new. */
+  /**
+   * Publishes the strategy's quotes once prices are due, and in between refills what ran out at the
+   * standing ones, unless too little changed or the last publication is too new.
+   */
   decide(view: DeskView) {
     const { time } = view;
-    const { requoteInterval } = this.#rules;
-    if (this.#published !== undefined && time < this.#published + requoteInterval) return;
-    const wanted = this.#strategy(view);
+    const { requoteInterval, refillInterval } = this.#rules;
+    if (this.#published !== undefined && time < this.#published + refillInterval) return;
+    const isDue = this.#priced === undefined || time >= this.#priced + requoteInterval;
+    const wanted = this.#strategy(view).map((quote) =>
+      isDue ? quote : { ...quote, rate: this.#rates.get(sideOf(quote)) ?? quote.rate },
+    );
     const resting = this.#live.filter((quote) => reachable(quote, time));
-    if (unchanged(resting, wanted)) return;
+    if (unchanged(resting, wanted) || (!isDue && !this.#ranOut(resting, wanted))) return;
     const from = time + this.#rules.latency;
     this.#live = [
       ...resting.map((quote) => ({ ...quote, until: Math.min(quote.until ?? from, from) })),
@@ -183,14 +209,27 @@ export class SimulatedDesk {
         return { ...quote, from, since: standing?.since ?? standing?.from ?? from };
       }),
     ];
+    if (isDue) {
+      this.#priced = time;
+      this.#rates = new Map();
+    }
+    for (const quote of wanted) this.#rates.set(sideOf(quote), quote.rate);
     this.publications += 1;
     this.#published = time;
     this.portfolio.spendGas(this.#rules.gas);
   }
 
+  /** Whether some offer is missing or nearly used up. */
+  #ranOut(resting: readonly LiveQuote[], wanted: readonly DeskQuote[]) {
+    return wanted.some(({ market, makerBuys, units }) => {
+      const item = resting.find((one) => one.market === market && one.makerBuys === makerBuys);
+      return (item?.units ?? 0) < this.#rules.refillShare * units;
+    });
+  }
+
   /** Fills the desk's share of a take it would have won, at the desk's own price. */
   offer(take: PublicTake) {
-    const key = `${take.market}:${take.makerBuys}`;
+    const key = sideOf(take);
     const quote = this.#live.find(
       (item) =>
         item.market === take.market &&
