@@ -12,8 +12,6 @@
     "build": "bun run generate:lenses && tsx scripts/build.ts",
     "generate:lenses": "node scripts/build-lenses.ts",
     "jsdoc:check": "tsx scripts/check-jsdoc.ts",
-    "prenpm:pack": "bun run --filter @repo/contracts build && bun run build",
-    "npm:pack": "tsx scripts/pack-npm.ts",
     "prestart": "bun run --filter @repo/contracts build && bun run build",
     "start": "node --env-file-if-exists=.env dist/src/index.js",
     "test:e2e": "vitest run test/e2e",

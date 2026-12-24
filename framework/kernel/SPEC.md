@@ -1107,7 +1107,7 @@ what any fill pays and a buy keeps reserving `loan:<token>` at its cap. The rule
 A cancellation, a neutralizer and `confirm` read none, so a restart under another callback, market
 or payee refuses only an earlier entry's origin, and the kernel withdraws that entry (§10,
 "Adoption at start") rather than stranding it
-([validators SPEC §6](../validators/SPEC.md#6-midnight-offers-blue-callback-and-inflows-to-the-signer)).
+([validators SPEC §3](../validators/SPEC.md#3-midnight-offers-blue-callback-and-inflows-to-the-signer)).
 A bot's own startup must wait for that withdrawal to settle before it publishes, as the quoter's
 does (review).
 

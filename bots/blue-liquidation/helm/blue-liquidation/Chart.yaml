@@ -1,5 +1,0 @@
-apiVersion: v2
-name: blue-liquidation
-description: Helm chart for the blue-liquidation bot
-type: application
-version: 0.1.0

@@ -4,7 +4,7 @@
 #
 # Two stages so the shipped image carries only this bot: `build` installs the workspace and bundles
 # the bot; the runtime stage starts from a fresh base and receives nothing but the bot's
-# self-contained bundle. The image publishes publicly on release (morphoorg/quoter), so no other
+# self-contained bundle. No other
 # bot's code, no workspace source, and no package manager may ship in the final stage.
 FROM node:24.24.0-slim AS build
 ENV HOME=/home/node
@@ -49,7 +49,6 @@ RUN /usr/bin/mkdir -p /state && /usr/bin/chown node:node /state \
     && /usr/bin/rm -r /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
         /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 
-# The Helm chart and deploy/quoter values exec and mount under /repo/bots/quoter-bot.
 COPY --from=build --chown=0:0 --chmod=0555 /repo/bots/quoter/package.json /repo/bots/quoter-bot/package.json
 COPY --from=build --chown=0:0 --chmod=0555 /repo/bots/quoter/dist /repo/bots/quoter-bot/dist
 

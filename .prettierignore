@@ -4,7 +4,6 @@ bun.lock
 **/coverage/**
 **/generated/**
 **/node_modules/**
-**/helm/**/templates/**
 deploy/**/*.yaml
 bots/*/GRAPH.md
 .github/workflows/betterstack-*.yml

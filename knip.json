@@ -1,9 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "exclude": ["enumMembers", "classMembers"],
-  "ignoreBinaries": ["forge", "helm", "mkfifo"],
-  "ignore": ["deploy/betterstack/**", "deploy/*/betterstack/**"],
-  "ignoreIssues": { "bots/midnight-liquidation/src/state/positions.ts": ["exports"] },
+  "ignoreBinaries": ["mkfifo"],
   "workspaces": {
     ".": {
       "entry": ["oxfmt.config.mts"],
@@ -17,60 +15,11 @@
     "framework/kernel": {},
     "framework/validators": {},
     "framework/controller": {},
-    "framework/tests": {
-      "entry": ["src/worker.ts"],
-      "ignoreDependencies": ["tsx"]
-    },
-    "tools/ci-scripts": {
-      "ignoreDependencies": ["semver"],
-      "entry": [
-        "src/release-intent/orchestrate/*.ts",
-        "src/pr-size/orchestrate/*.ts",
-        "src/public-mirror/orchestrate/*.ts",
-        "src/checks/orchestrate/*.ts",
-        "src/prod-pins/orchestrate/*.ts"
-      ]
-    },
     "packages/telemetry": {},
     "packages/offers": {},
     "packages/fixed-income": {},
     "packages/oxlint-plugin": {},
-    "packages/swaps": {},
-    "tools/realtime-app": {
-      "entry": ["test/**/*.bench.ts"]
-    },
-    "tools/journal": {},
     "tools/desk": {},
-    "bots/midnight-liquidation": {
-      "ignore": ["src/generated/**"],
-      "entry": [
-        "src/index.ts",
-        "scripts/seed-liquidatable-positions.ts",
-        "scripts/seed-loan-collateral-position.ts",
-        "test/lenses.ts"
-      ]
-    },
-    "bots/blue-liquidation": {
-      "entry": ["src/index.ts", "scripts/probe-live-lens.ts", "test/lenses.ts"]
-    },
-    "bots/roller": {
-      "entry": ["src/index.ts", "test/lenses.ts"]
-    },
-    "bots/vault-v1-reallocation": {
-      "entry": ["src/index.ts", "scripts/probe-live-lens.ts", "test/lenses.ts"],
-      "ignoreDependencies": ["@repo/contracts"]
-    },
-    "bots/vault-v2-reallocation": {
-      "entry": ["src/index.ts", "scripts/probe-live-lens.ts", "test/lenses.ts"],
-      "ignoreDependencies": ["@repo/contracts"]
-    },
-    "bots/monitor": {
-      "ignore": ["src/generated/**"],
-      "entry": ["src/index.ts", "scripts/create-channels.ts", "test/supervise.fixture.ts"]
-    },
-    "bots/midnight-crossed-books": {
-      "ignore": ["src/infrastructure/*/generated/**"]
-    },
     "bots/quoter": {
       "entry": ["src/index.ts", "test/**/*.bench.ts"]
     }

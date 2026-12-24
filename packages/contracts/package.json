@@ -14,11 +14,7 @@
   "scripts": {
     "generate": "node scripts/contracts.ts",
     "build": "bun run generate && tsx scripts/build.ts && tsc -p tsconfig.build.json --emitDeclarationOnly",
-    "deploy:executor": "bun run build && tsx scripts/deploy-executor.ts",
-    "typecheck": "bun run build && tsc --noEmit",
-    "format:sol": "forge fmt",
-    "format:sol:check": "forge fmt --check",
-    "deploy:crossed-books-resolver": "bun run build && tsx scripts/deploy-crossed-books-resolver.ts"
+    "typecheck": "bun run build && tsc --noEmit"
   },
   "devDependencies": {
     "@morpho-org/viem-dlc": "catalog:",
@@ -29,7 +25,6 @@
     "solc": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
-    "viem": "catalog:",
-    "vitest": "catalog:"
+    "viem": "catalog:"
   }
 }

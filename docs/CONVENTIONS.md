@@ -80,8 +80,7 @@ instead.
   caller that rethrows does not. When a batch skips a failed item, the log carries that item's key.
 - **One join key per subject**: every event scoped to the same subject carries that subject under
   **one** field name, with one shape and one casing, produced by a shared helper rather than
-  assembled at each call site — so grouping needs no normalization in the query. The liquidators'
-  subject is a position and the field is `id` (see `lensKey` in `@repo/utils`); a subject that
+  assembled at each call site — so grouping needs no normalization in the query. A subject that
   subdivides adds a discriminator beside the key rather than changing it, named identically in every
   package that emits it. A key that is also **behavioral** (a map key, a dedupe set) keeps whatever
   name that role gave it in the API that owns it, because its value is compared, not just displayed;
@@ -91,8 +90,7 @@ instead.
   never blocks a rename or a simplification: change the log, and update the dashboards and alerts
   that parse it. The one exception is the `live.*` lines, a protocol versioned by their `v` field
   between `@repo/kit`'s live log and the live view; still, no bot test pins one.
-- **`tx.included` is not final.** Kernel bots log a successful receipt as `tx.included`
-  (`@repo/kit`'s tx reporter); a reorg can still undo the inclusion.
+- **`tx.included` is not final.** The kernel reports a successful receipt as `tx.included`; a reorg can still undo the inclusion.
 - **Promises**: Use `tryCatch` from `@repo/utils` to handle promise throws.
 
 ### Environment variables
@@ -170,16 +168,11 @@ distinct port.
 
 | Port | Suite                             |
 | ---- | --------------------------------- |
-| 8545 | Blue liquidation fork             |
 | 8546 | Quoter setup-check fork           |
-| 8547 | Midnight liquidation fork         |
 | 8549 | Quoter end-to-end fork            |
 | 8551 | Kit kernel (local chain, no fork) |
 | 8553 | Quoter market lens fork           |
-| 8554 | Roller rehearsal fork             |
-| 8555 | Contracts deploy scripts (local)  |
 | 8556 | Quoter callback lend fork         |
-| 8557 | Midnight liquidation lens (local) |
 | 8558 | Quoter competitive ladder fork    |
 
 ### Test quality

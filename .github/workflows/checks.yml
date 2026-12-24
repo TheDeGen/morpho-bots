@@ -61,13 +61,9 @@ jobs:
           "$RUNNER_TEMP/foundry-bin/forge" --version
           "$RUNNER_TEMP/foundry-bin/anvil" --version
 
-      - name: Run contract tests
-        run: forge test --root packages/contracts -vv
-
       - name: Run unit tests
         # The fork and e2e suites fork Base at a pinned block and fail loud without an archive
-        # RPC_URL_8453; this repository holds no such secret, so they are excluded here and run only
-        # in the source repository's CI. Patterns are matched relative to each vitest project root.
+        # RPC_URL_8453; this repository holds no such secret, so they are excluded here. Patterns are matched relative to each vitest project root.
         run: bunx vitest run --exclude '**/test/fork/**' --exclude '**/test/e2e/**'
 
   Dead-Code:

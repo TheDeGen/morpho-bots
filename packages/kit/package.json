@@ -25,7 +25,6 @@
     "@loglayer/transport-http": "catalog:",
     "@morpho-org/viem-dlc": "catalog:",
     "@noble/curves": "catalog:",
-    "@repo/controller": "workspace:*",
     "@repo/engine": "workspace:*",
     "@repo/kernel": "workspace:*",
     "@repo/utils": "workspace:*",

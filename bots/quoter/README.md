@@ -21,15 +21,7 @@ own layering:
 
 See [docs/architecture.md](./docs/architecture.md) for the contributor-facing package design.
 
-## Install from npm
-
-The bot ships on npm as [`@morpho-org/quoter`](https://www.npmjs.com/package/@morpho-org/quoter):
-one self-contained, dependency-free bundle installing the `morpho-quoter` command. It requires
-Node.js 24.14.1 or newer.
-
-```sh
-npm install -g @morpho-org/quoter
-```
+## Commands
 
 ```sh
 # Read-only readiness checks against the configured maker address (no key required).
@@ -42,10 +34,10 @@ morpho-quoter --readonly ladder --monitor --verbose
 morpho-quoter start --verbose
 ```
 
-Configuration is identical in every distribution: the CLI discovers `quoter-bot.yaml` (then
+The CLI discovers `quoter-bot.yaml` (then
 `quoter-bot.yml`) in the working directory, takes an explicit file with `--config <path>`, and
 reads the environment variables documented below — see [Configuration](#configuration). The
-[Docker image](#deploy) `morphoorg/quoter` and the workspace invocation below run the same CLI, so
+[Docker image](#deploy) and the workspace invocation below run the same CLI, so
 every `morpho-quoter <arguments>` example in this document can also be run as
 `bun run --cwd bots/quoter start -- <arguments>` from a repository checkout. That form runs the CLI
 in `bots/quoter`, not in your shell's directory: it discovers the configuration file there,
@@ -407,8 +399,8 @@ broadcasts outside it.
 
 ## Deploy
 
-The package owns its production [Dockerfile](./Dockerfile), local
-[docker-compose.yml](./docker-compose.yml), and Kubernetes [Helm chart](./helm/quoter-bot). The
+The package owns its production [Dockerfile](./Dockerfile), and local
+[docker-compose.yml](./docker-compose.yml). The
 Docker build context is the repository root so Bun can resolve every workspace dependency; a build
 stage compiles the workspace, and the runtime stage ships only this bot's self-contained bundle —
 no other bot's code, workspace source, or package manager. The image runs the combined setup,
@@ -417,96 +409,7 @@ bootstrap, and ladder monitor directly as the unprivileged `node` user.
 Infrastructure operators own scheduling, secrets, and persistent state. Run one instance per chain,
 provide the required values from [`.env.example`](./.env.example) or a YAML configuration, and mount
 durable storage at `XDG_STATE_HOME`. The local Compose service demonstrates the environment-based
-configuration and a persistent `/state` volume. Kubernetes operators can use the package-owned Helm
-chart — see [Kubernetes (Helm)](#kubernetes-helm).
-
-A production release (a merged PR whose description says `Releases quoter`, approved after that
-line was added) creates a tag without deploying the bot, then publishes the image to Docker Hub as
-`morphoorg/quoter`, tagged with the release commit hash and `latest`. The push runs in the public
-`morpho-org/morpho-bots` repository from the `quoter-*` tag the release mirror creates there.
-The **Publish quoter-bot Docker Hub** workflow publishes only a tag whose commit is on
-first-parent `main` and carries the mirror's `Source-Ref:` trailer, and authenticates through the
-Docker organization's OIDC connection scoped by the `quoter-bot-dockerhub` GitHub Environment
-(secret `DOCKERHUB_OIDC_CONNECTIONID`, vars `DOCKER_USERNAME` and `DOCKER_REPOSITORY`), so CI
-stores no static Docker Hub credential.
-
-Before each build, the workflow checks Docker's registry API, reuses an existing immutable
-commit-SHA tag on reruns, and fails closed on unexpected registry errors. `latest` only moves
-forward: when a
-`quoter-*` release tag descends from the built commit, a rerun backfills that commit's image
-tag without touching `latest`.
-
-### npm publishing
-
-A production release also publishes the CLI to npm as
-[`@morpho-org/quoter`](https://www.npmjs.com/package/@morpho-org/quoter) when
-[`package.json`](./package.json)`#version` was bumped. When the release mirror pushes the
-`quoter-*` tag to the public `morpho-org/morpho-bots` repository, the **Publish quoter-bot npm**
-workflow there — standalone because npm trusted publishing validates the top-level workflow
-filename — verifies that the tagged commit is a mirror release snapshot on first-parent `main`,
-stages the package with
-`bun run --cwd bots/quoter npm:pack`, smoke-tests that the staged CLI reports the
-staged manifest version, and publishes through npm trusted publishing (OIDC), so CI stores no npm
-token. Every publish carries a provenance attestation naming the release commit: a tag push's
-event commit is that commit, and a recovery dispatch must select the release tag as the workflow
-ref — a run whose event commit differs is refused rather than published unattested.
-
-The staged package (`dist/npm/`) contains exactly the self-contained bundle renamed to
-`morpho-quoter.js`, a generated dependency-free manifest, the repository LICENSE, and
-[`docs/npm-README.md`](./docs/npm-README.md); the private workspace manifest never reaches the
-registry. Published versions are immutable: a release whose version already exists on the registry
-completes as a no-op, so bumping `version` in the release PR is what opts a release into an npm
-publish. Dist-tags only move forward: a rerun whose commit has a newer descendant release tag
-publishes under `backfill` (stable or prerelease), a remaining prerelease takes the `next`
-dist-tag only when it semver-advances the registry's current `next`, and a stable version must be
-semver-greater than the registry's current `latest` to take that tag; non-advancing versions
-publish under `backfill`.
-
-One-time setup: npm cannot create a brand-new package through trusted publishing, so a maintainer
-bootstraps the first publish manually
-(`bun run --cwd bots/quoter npm:pack && npm publish bots/quoter/dist/npm` from
-the repository root), then configures the package's trusted publisher on npmjs.com (repository
-`morpho-org/morpho-bots`, workflow `publish-quoter-bot-npm.yml`, environment `quoter-bot-npm`) and
-creates the `quoter-bot-npm` GitHub Environment there with its deployment policy scoped to
-`quoter-*` tags.
-
-### Kubernetes (Helm)
-
-The [`helm/quoter-bot`](./helm/quoter-bot) chart is the recommended way to self-host the bot on
-Kubernetes from the public `morphoorg/quoter:latest` image. The chart is consumed directly from
-this repository checkout — it is not published to any Helm registry yet — so install it from the
-local path. One values file fully configures a deployment: classic workload parameters (image,
-CPU/memory resources, persistence, scheduling) sit next to a `config` mapping holding the bot's
-complete native YAML configuration — the same schema as
-[`quoter-bot.example.yaml`](./quoter-bot.example.yaml) — which the chart renders into a Secret and
-passes to the bot with `--config`. Because environment values override YAML values, the chart's
-`env`/`envFrom` parameters keep the maker signing secret and the environment-only Better Stack
-variables out of that block.
-
-From the repository root:
-
-```sh
-helm lint bots/quoter/helm/quoter-bot
-
-helm install quoter-bot bots/quoter/helm/quoter-bot \
-  --namespace quoter-bot --create-namespace --values my-values.yaml
-
-helm upgrade quoter-bot bots/quoter/helm/quoter-bot \
-  --namespace quoter-bot --values my-values.yaml
-```
-
-The chart runs a one-replica StatefulSet because the bot is a singleton writer — a replacement
-pod is never created until the old one has fully terminated, across rollouts, manual deletion,
-and eviction alike. It mounts a persistent volume at `/state` for the kernel ledger (kept on
-uninstall by default), runs the bundle directly as the image's unprivileged
-`node` user, and sizes the termination grace period
-(1020 seconds by default, automatically floored for a chart-managed configuration to one
-receipt timeout per serialized shutdown wait — three per bootstrap market, two per ladder
-market, one per ladder group, and two cleanup batches — plus a drain buffer) so shutdown
-cleanup can invalidate owned groups and wait for receipts. An upgrade that
-changes `config` rolls the pod automatically. See the
-[chart README](./helm/quoter-bot/README.md) for the full parameter reference, a complete values
-example, and secret-handling options.
+configuration and a persistent `/state` volume.
 
 ## Configuration
 
@@ -1718,7 +1621,7 @@ chain's liveness alerts for it. To upgrade one chain:
    cancel any survivor with its `invalidate`, including `invalidate <group>` for a group the API has
    not indexed yet. The state file is the only record of an unindexed group.
 3. Delete the `0x….json` files from `$XDG_STATE_HOME/morpho-quoter-bot`: by default
-   `~/.local/state/morpho-quoter-bot`, and `/state/morpho-quoter-bot` under Compose and Helm. Keep
+   `~/.local/state/morpho-quoter-bot`, and `/state/morpho-quoter-bot` under Compose. Keep
    the volume: the kernel ledger and the journal live there from now on.
 4. Set `KERNEL_ENROLLMENT=enrolling`, and unset `PRIORITY_FEE_GWEI` (YAML `setup.priorityFeeGwei`):
    the kernel tips from the chain's recent fees, and a start that still sets it refuses.
@@ -1904,7 +1807,7 @@ instead of Midnight pulling them from the maker's wallet. No sell names a callba
 redemptions pay the maker, unless the [top-up](#topping-up-the-callback-from-the-signers-inflows)
 has reduce-only sells and redemptions pay the signer. The offers validator refuses a buy that
 names no callback, another callback or other data
-([validators SPEC §6](../../framework/validators/SPEC.md#6-midnight-offers-blue-callback-and-inflows-to-the-signer)).
+([validators SPEC §3](../../framework/validators/SPEC.md#3-midnight-offers-blue-callback-and-inflows-to-the-signer)).
 
 Lend offers size from the callback's supply where they sized from wallet cash: its supply shares in
 the market, converted to assets at the snapshot's block as Blue's `withdraw` rounds them, down,
@@ -1969,7 +1872,7 @@ wallet.
 With an AWS signer, every reduce-only sell names the signer as its receiver and every redemption
 pays the signer. Borrowing sells still pay the maker, who owes their debt. The offers validator
 refuses any other payee
-([validators SPEC §6](../../framework/validators/SPEC.md#6-midnight-offers-blue-callback-and-inflows-to-the-signer)). The maker
+([validators SPEC §3](../../framework/validators/SPEC.md#3-midnight-offers-blue-callback-and-inflows-to-the-signer)). The maker
 gives the signer no allowance and no Blue authorization, and the bot never signs as the maker.
 
 A one-shot `ladder` or `bootstrap` run with an AWS signer refuses to start while the top-up is on:
@@ -1991,7 +1894,7 @@ after the block that included the previous one, or another transaction at its no
 a funding transaction's nonce is unresolved, as after a restart or a reorg. The act rests on its
 read's decision: if a later read decides otherwise before the transaction is signed, the kernel
 refuses it. Each goes through the kernel like an offer transaction: the Blue funding validator
-([validators SPEC §7](../../framework/validators/SPEC.md#7-blue-funding)) accepts only an approval of Blue, a supply on the
+([validators SPEC §4](../../framework/validators/SPEC.md#4-blue-funding)) accepts only an approval of Blue, a supply on the
 callback's behalf in its configured market or, in return mode, a transfer to the maker; every call
 is simulated first; and the signer policy caps its gas at 120,000 for an approval, 400,000 for a
 supply and 150,000 for a transfer. A failed funding transaction is reported and decided again from a

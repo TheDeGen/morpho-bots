@@ -90,9 +90,6 @@ lands nothing new. Where to look:
   at the ceiling; `oldestPendingMs`; and `waitingMaxFeePerGasWei`, the highest max fee among the
   bids at the lowest such nonce that weren't withheld.
   [Controller SPEC §3](../controller/SPEC.md#3-the-kernel-view) defines each.
-- For a bot that exports `replayGraph`, its journal's `kernel.health` holds `pendingAtCeiling`,
-  `oldestPendingSince` and `waitingMaxFeePerGas`. Read them with
-  `bun run journal show <file> --at <seq> --node kernel.health`.
 - A bot that logs neither shows a fill or neutralizer at the ceiling only as the `kernel.alarm`. For
   a plan step, a `tx.sent`, `tx.broadcast_unknown` or `tx.bumped` with no `tx.included` or
   `tx.reverted` for that nonce is a clue that its send is still pending, though not that it waits at
@@ -121,8 +118,7 @@ the restart picks up the ledger.
   signed and has not seen reach finality, written before every irreversible act. It stays small and
   is never pruned.
 - **The journal**, one file per run under `journal/`. Its header records the run id that names the
-  run's intents and the build that wrote it. A bot that exports `replayGraph` also records the
-  settings it built its graph from, kernel bounds included but never a key or a credential.
+  run's intents and the build that wrote it.
 
 Each start deletes old journal files before it creates its own. Newest first, it keeps whole files
 while they total at most three times `JOURNAL_RUN_CAP_BYTES`, and deletes the rest, along with any
@@ -134,11 +130,6 @@ the file of the run you care about before more restarts prune it.
 When the live file reaches the cap, the bot logs `journal.capped` and [stops](#stopping), and its
 restart opens a new file. The cap starts the stop; it doesn't bound the final size of the file,
 which keeps growing while the run stops. Size the volume for about four caps.
-
-With the build that wrote it, a journal file alone rebuilds a bot's graph and replays the run, for a
-bot that exports `replayGraph` from `src/replay.ts`.
-[`tools/journal`](../../tools/journal/README.md) replays and inspects such a file, and summarizes
-any bot's.
 
 ## Enrollment
 

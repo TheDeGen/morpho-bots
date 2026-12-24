@@ -16,18 +16,14 @@ for (const name of interfaces) {
     throw new Error(`[contracts] ${name}.sol: interface filenames must start with "I".`);
   }
 }
-const contracts = solidityNames('solidity/');
 
 writeFileSync(
   new URL('src/contracts.ts', root),
   `import { contract } from '@morpho-org/viem-dlc/solidity';
 
-${[
-  ...interfaces.map(
-    (name) => `export const ${name} = contract('../solidity/interfaces/${name}.sol');`,
-  ),
-  ...contracts.map((name) => `export const ${name} = contract('../solidity/${name}.sol');`),
-].join('\n')}
+${interfaces
+  .map((name) => `export const ${name} = contract('../solidity/interfaces/${name}.sol');`)
+  .join('\n')}
 `,
 );
 
@@ -39,11 +35,9 @@ ${interfaces.map((name) => `export const ${name.slice(1)}Abi = ${name}.abi;`).jo
 `,
 );
 
-// solc 0.8.35's default target: the deployed singletons were compiled for it, and foundry.toml
-// records it for explorer verification.
 await buildLenses({
   include: [fileURLToPath(new URL('src/contracts.ts', root))],
   outDir: fileURLToPath(new URL('generated/', root)),
   evmVersion: 'osaka',
 });
-console.log(`[contracts] built ${interfaces.length} interfaces and ${contracts.length} contracts`);
+console.log(`[contracts] built ${interfaces.length} interfaces`);

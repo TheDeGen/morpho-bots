@@ -110,15 +110,6 @@
       }
     },
     {
-      "files": ["bots/monitor/**"],
-      "rules": {
-        "repo/utils-apart-from-classes": "off",
-        "repo/copy-style": "off",
-        "eslint/complexity": "off",
-        "eslint/max-depth": "off"
-      }
-    },
-    {
       "files": ["packages/oxlint-plugin/test/**"],
       "rules": {
         "repo/copy-style": "off"
