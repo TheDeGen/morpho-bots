@@ -19,8 +19,9 @@ itself. Go through [READINESS.md](./READINESS.md) first.
   maturity, up to 120 days later, unless you resell them.
 - **A dead server leaves its offers live for up to six hours.** A normal stop withdraws them, but a
   power cut can't, and neither can a bot whose RPC has been down for ten minutes, which exits. Every
-  offer ends by itself two hours after the bot should have renewed it. Cancel them sooner as below.
-- **It lends only against BTC and ETH.** `desk pilot` leaves out Markets with any other collateral.
+  offer ends by itself six hours after it was published. Cancel them sooner as below.
+- **It lends only against BTC and ETH.** Where the wallet still has loans in any other Market, the pilot
+  sells or redeems them and lends no more.
 
 ## Before the first stage
 

@@ -21,7 +21,7 @@ The desk trades USDC loans on Base and keeps idle cash in Morpho Blue. It earns 
   any lender there to redeem a loan at par. Where at least `maximumOffer` waits, the desk lowers its
   `lendingEdge` to `coveredEdge` and redeems at once.
 
-It remembers recent takes in each Market, and lends more cheaply where loans have been reselling well.
+All its lending offers are one Midnight group and share one size. It remembers recent takes in each Market, and lends more cheaply where loans have been reselling well.
 
 [`strategy.ts`](../../packages/fixed-income/src/strategy.ts) holds the whole decision as a pure function from what the desk sees to the
 offers it wants. `DeskConfig` documents each setting, and [RESULTS.md](./RESULTS.md) what each was worth.

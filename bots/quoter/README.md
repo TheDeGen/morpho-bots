@@ -1308,8 +1308,9 @@ little over it, within what Blue pays, what resale demand allows, and what repai
   now offer is left, and still withdraws at once a side it may no longer quote.
 - **Failure.** New rates are read in the background. While that fails the last ones stand for an hour
   past their time; then the reference fails, which halts the bot and withdraws every offer.
-- **Expiry.** Every offer ends two hours after its rates are due, or at maturity if that is sooner, so
-  the offers of a bot that died don't outlive it for long. A running bot has replaced them by then.
+- **Expiry.** Every offer ends `requoteSeconds` plus two hours after it was published, or at maturity
+  if that is sooner, so the offers of a bot that died, or of a one-shot run, don't outlive it for long.
+  A running bot has replaced them by then.
 - **Lender fee.** The market's continuous fee, zero so far, is added to the lowest rate it lends at.
 - **Floor.** `minimumEquityAssets` is required. The bot halts with `equity-below-minimum` once the
   maker's cash, Blue supply and credit are worth less. Credit is discounted at the fair rate, which

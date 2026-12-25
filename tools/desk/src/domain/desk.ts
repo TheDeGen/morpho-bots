@@ -199,6 +199,7 @@ export class SimulatedDesk {
     const wanted = this.#strategy(view).map((quote) =>
       isDue ? quote : { ...quote, rate: this.#rates.get(sideOf(quote)) ?? quote.rate },
     );
+    if (isDue) this.#priced = time;
     const resting = this.#live.filter((quote) => reachable(quote, time));
     if (unchanged(resting, wanted) || (!isDue && !this.#ranOut(resting, wanted))) return;
     const from = time + this.#rules.latency;
@@ -209,10 +210,7 @@ export class SimulatedDesk {
         return { ...quote, from, since: standing?.since ?? standing?.from ?? from };
       }),
     ];
-    if (isDue) {
-      this.#priced = time;
-      this.#rates = new Map();
-    }
+    if (isDue) this.#rates = new Map();
     for (const quote of wanted) this.#rates.set(sideOf(quote), quote.rate);
     this.publications += 1;
     this.#published = time;
@@ -254,7 +252,10 @@ export class SimulatedDesk {
     const share = this.#rules.capture[side] * unanswered(this.#rules.response[side], age);
     const units = Math.min(take.units * share, quote.units, affordable);
     if (units * price < 0.01) return;
-    quote.units -= units;
+    // The buys of one publication share a cap, so a take of one shrinks them all.
+    for (const item of this.#live)
+      if (item === quote || (item.makerBuys && quote.makerBuys && item.from === quote.from))
+        item.units = Math.max(0, item.units - units);
     this.#contest.won += units * price;
     const fill = { t: take.t, market: take.market, units, assets: units * price };
     if (take.makerBuys) this.portfolio.buy(fill);

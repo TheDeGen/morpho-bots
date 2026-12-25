@@ -97,23 +97,32 @@ and the `cautious` case, so it was dropped again.
 
 ## Trading faster
 
-The tables above start every period at midnight. Starting a few hours later moves the middle period by
-a few points, so these figures are averages over four to six start times.
+Two things changed in the simulator first, and every figure in this section and the next includes them
+unless it says otherwise. They make it act as the live bot does:
+
+- **All lending offers share one size**, that of the Market with the least room, unless that Market is
+  nearly full. The tables above sized each Market by itself, which lent more than the bot can.
+- **It looks at the market every 5 minutes, not every 15.** Together they took 10,000 USDC under
+  `measured` rivals from 43% a year to 36%.
+
+Starting a period a few hours later moves its result by a few points, so these are averages over three
+start times.
 
 Refilling republishes an offer once under a quarter of it is left, instead of leaving it nearly empty
 for up to four hours. It keeps the standing price until new ones are due.
 
 | Rivals     | Without, middle | average | With, middle | average |
 | ---------- | --------------- | ------- | ------------ | ------- |
-| `measured` | 40.4%           | 43.8%   | 44.5%        | 54.1%   |
-| `active`   | 36.1%           | 38.1%   | 37.6%        | 43.2%   |
-| `cautious` | 10.7%           | 11.0%   | 11.0%        | 11.0%   |
+| `measured` | 40.3%           | 41.3%   | 44.0%        | 54.5%   |
+| `active`   | 34.8%           | 36.2%   | 36.1%        | 42.9%   |
+| `cautious` | 10.4%           | 11.1%   | 10.4%        | 11.2%   |
 
-It is **kept**. It takes 6 to 10 publications a day, not 6. In the `cautious` case it makes no real
-difference: `desk evaluate`, which uses one start time, puts that middle at 10.9%, from 11.1%.
+It is **kept**. It helps small sums most: over the whole of August to December it took 1,000 USDC from
+65% to 119% under `measured` rivals, but 10,000 USDC only from 33% to 36%. In the `cautious` case it
+changes nothing. It takes 7 to 10 publications a day, not 6.
 
-Three more ideas were tried on top of it. Here refills also took new prices, which changes little. The
-last columns are one run from 1 August to 22 December.
+Three more ideas were tried on top of it. These runs came before the two changes above, and
+their refills also took new prices, so compare them only with each other. The last columns are one run from 1 August to 22 December, above Blue.
 
 | Setting                                    | `measured` middle | average | whole run | `cautious` middle | average | whole run |
 | ------------------------------------------ | ----------------- | ------- | --------- | ----------------- | ------- | --------- |
@@ -137,10 +146,10 @@ One continuous run from 1 August to 22 December, a year, with refilling:
 
 | Capital | `measured` | `cautious` | Blue |
 | ------- | ---------- | ---------- | ---- |
-| 1,000   | 128.8%     | 29.9%      | 4.6% |
-| 10,000  | 43.2%      | 14.1%      | 4.6% |
-| 25,000  | 24.3%      | 10.6%      | 4.6% |
-| 50,000  | 16.0%      | 8.2%       | 4.6% |
+| 1,000   | 119.3%     | 30.0%      | 4.6% |
+| 10,000  | 35.7%      | 14.1%      | 4.6% |
+| 25,000  | 24.7%      | 10.5%      | 4.6% |
+| 50,000  | 16.1%      | 8.1%       | 4.6% |
 
 Small sums earn high rates because little money is enough to catch the best trades. Those trades don't
 grow with it.
@@ -149,26 +158,26 @@ grow with it.
 
 One run from 1 August to 22 December, a year, with one thing changed at a time.
 
-| What changes                               | 1,000: `measured` | `cautious` | 10,000: `measured` | `cautious` |
-| ------------------------------------------ | ----------------- | ---------- | ------------------ | ---------- |
-| Nothing                                    | 128.8%            | 29.9%      | 43.2%              | 14.1%      |
-| Only the six busiest Markets               | 122.7%            | 28.1%      | 40.6%              | 13.6%      |
-| Its five largest counterparties never came | 103.4%            | 26.8%      | 33.5%              | 13.5%      |
-| Half the trades                            | 72.9%             | 21.6%      | 28.7%              | 11.6%      |
-| Half the early repayments                  | 37.5%             | 11.2%      | 19.8%              | 9.1%       |
-| No early repayments                        | 26.9%             | 5.8%       | 16.5%              | 6.3%       |
-| Offers live after 15 minutes, not one      | 109.0%            | 29.2%      | 41.6%              | 13.9%      |
-| Down for a day every week                  | 97.3%             | 25.4%      | 35.6%              | 12.9%      |
-| Gas at 0.20 USDC a publication             | 33.2%             | -27.7%     | 33.8%              | 8.8%       |
+| What changes                                    | 1,000: `measured` | `cautious` | 10,000: `measured` | `cautious` |
+| ----------------------------------------------- | ----------------- | ---------- | ------------------ | ---------- |
+| Nothing                                         | 119.3%            | 30.0%      | 35.7%              | 14.1%      |
+| Only the six busiest Markets, as the pilot does | 116.7%            | 28.4%      | 33.1%              | 13.7%      |
+| Its five largest counterparties never came      | 97.2%             | 27.8%      | 27.6%              | 13.8%      |
+| Half the trades                                 | 70.1%             | 23.2%      | 29.1%              | 11.2%      |
+| Half the early repayments                       | 36.8%             | 12.1%      | 19.5%              | 9.5%       |
+| No early repayments                             | 26.6%             | 6.0%       | 16.5%              | 6.3%       |
+| Offers live after 15 minutes, not one           | 110.5%            | 28.7%      | 40.6%              | 14.1%      |
+| Down for a day every week                       | 91.1%             | 25.6%      | 31.3%              | 12.8%      |
+| Gas at 0.20 USDC a publication                  | 14.5%             | -28.9%     | 26.6%              | 8.9%       |
 
 - **Early repayments matter most.** They are more than half of the profit in every case. "Half" leaves every other
   lender's withdrawals as they were, so it is harsher than it sounds.
-- **Profit comes in bursts.** Ten days made over half of it at both sizes under `measured` rivals.
-- **By chance alone, a year at 10,000 USDC** would land between 23% and 67% under `measured` rivals and
-  10% and 19% in the `cautious` case, nine times in ten. That resamples these months by the week, so it
+- **Profit comes in bursts.** Ten days made about 60% of it at both sizes under `measured` rivals.
+- **By chance alone, a year at 10,000 USDC** would land between 17% and 59% under `measured` rivals and
+  10% and 18% in the `cautious` case, nine times in ten. That resamples these months by the week, so it
   can't show a different kind of market.
 - **No setting is on a knife's edge.** Changing any of ten by half, up or down, left at least 34.9% and
-  9.5% at 10,000 USDC. At 1,000 the worst were 85.0% and 22.5%.
+  9.5% at 10,000 USDC. At 1,000 the worst were 85.1% and 23.0%.
 - **BTC and ETH collateral alone loses nothing.** A Market backed by savUSD was among the busiest
   in the two months to 22 December, but the desk made almost nothing in it. The pilot now leaves such Markets out.
 
@@ -186,13 +195,14 @@ Every take on all six chains, through 25 December, in the last 30 days:
 | Ethereum, USDT  | 101,000     | 1     | 1      |
 | Everything else | under 1,000 | 6     | -      |
 
-**Ethereum: no.** A few large parties trade with each other there. Replayed from October, the desk made
+**Ethereum: no.** A few large parties trade with each other there. Replayed from October, before the
+simulator changes above, the desk made
 2 to 13 fills and 2.4% to 4.4% a year with gas at 0.10 USDC, against 4.3% in Blue. At 1 USDC a
 publication, 10,000 USDC lost 16% to 18%.
 
 ## How far to trust this
 
-These eight periods were used to choose among roughly 170 settings, so expect less than they show. The
+These eight periods were used to choose among roughly 180 settings, so expect less than they show. The
 held-back data is the fair test.
 
 ## Other opportunities

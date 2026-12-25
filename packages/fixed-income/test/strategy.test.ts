@@ -90,6 +90,19 @@ describe('lending', () => {
     expect(quotes(marketView({ secondsToMaturity: 60 })).buy).toBeUndefined();
   });
 
+  it('offers what the fullest Market has room for in all of them, and leaves out one nearly full', () => {
+    const sizes = (held: number) => {
+      const full = marketView({ position: { units: held, value: held } });
+      const markets = [full, marketView({ id: `0x${'22'.repeat(32)}` })];
+      const buys = strategy(deskView(full, { cash: 10_000, markets })).filter(
+        (one) => one.makerBuys,
+      );
+      return buys.map((quote) => Math.round(quote.units * tickPrice(rateTick(quote, SECONDS, 4))));
+    };
+    expect(sizes(3_000)).toEqual([2_000, 2_000]);
+    expect(sizes(3_800)).toEqual([5_000]);
+  });
+
   it('does not cross a resting sell offer', () => {
     expect(quotes(marketView({ bestAskTick: tickOf(0.2, false) })).buy).toBeUndefined();
   });

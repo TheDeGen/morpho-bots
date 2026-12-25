@@ -5,17 +5,17 @@ themselves are in [PILOT.md](./PILOT.md), and the figures behind this in [RESULT
 
 ## Where it stands
 
-| Question                                  | Answer                                                                  |
-| ----------------------------------------- | ----------------------------------------------------------------------- |
-| Where should it run?                      | USDC on Base. No other chain or token has enough trade                  |
-| Does the live bot quote what was tested?  | Yes. On 25 December all six Markets matched the paper desk to the tick  |
-| Is six Markets enough?                    | Yes. It earns nearly what quoting every Market does                     |
-| Can gas eat the profit?                   | Not today. Publishing costs well under the 0.02 USDC that was assumed   |
-| Does it survive a crash or a dead server? | Yes. It resumes, or its offers end by themselves within about six hours |
-| Does it lean on one customer?             | No. Without its five largest counterparties it keeps most of its return |
-| What does it lean on?                     | Borrowers repaying early. Without that, `cautious` barely beats Blue    |
-| Is it proven on data it was not tuned on? | **Not yet.** That needs some weeks of data from 22 December on          |
-| Do rivals react as assumed?               | **Unknown.** Only real offers can tell, which is what the pilot is for  |
+| Question                                  | Answer                                                                                           |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Where should it run?                      | USDC on Base. No other chain or token has enough trade                                           |
+| Does the live bot quote what was tested?  | Yes. On 25 December all six prices matched the paper desk to the tick. Sizes follow one rule too |
+| Is six Markets enough?                    | Yes. It earns nearly what quoting every Market does                                              |
+| Can gas eat the profit?                   | Not today. Publishing costs well under the 0.02 USDC that was assumed                            |
+| Does it survive a crash or a dead server? | Yes. It resumes, or its offers end by themselves within about six hours                          |
+| Does it lean on one customer?             | No. Without its five largest counterparties it keeps most of its return                          |
+| What does it lean on?                     | Borrowers repaying early. Without that, `cautious` barely beats Blue                             |
+| Is it proven on data it was not tuned on? | **Not yet.** That needs some weeks of data from 22 December on                                   |
+| Do rivals react as assumed?               | **Unknown.** Only real offers can tell, which is what the pilot is for                           |
 
 ## Launch week
 
@@ -31,7 +31,7 @@ Every line must hold. If one doesn't, wait.
    ```
 
 2. **Borrowers still repay early.** In those reports, early redemption must still be a large part of
-   the profit. With half the repayments the `cautious` return falls by about two thirds at 1,000 USDC.
+   the profit. With half the repayments the `cautious` return falls by more than half at 1,000 USDC.
 3. **`desk pilot` still writes a configuration**, with at least three Markets in it.
 4. **A day of watching is clean**: every setup check passes, no `failed` cycle repeats, and the
    `normal` paper desk beside it quotes the same Markets.
@@ -46,8 +46,8 @@ offers five minutes late, and 0.005 USDC of gas. USDC a week:
 
 | Capital | `measured` | `cautious` | `cautious`, half the trades and repayments | Blue |
 | ------- | ---------- | ---------- | ------------------------------------------ | ---- |
-| 100     | 5.66       | 1.49       | 0.17                                       | 0.09 |
-| 1,000   | 26.37      | 6.46       | 1.79                                       | 0.87 |
+| 100     | 5.77       | 1.41       | 0.14                                       | 0.09 |
+| 1,000   | 25.63      | 6.36       | 1.80                                       | 0.87 |
 
 - Take about 0.50 a week off each 1,000 USDC figure. The backtest keeps idle cash in Blue, and the
   pilot leaves it in the wallet.
@@ -65,7 +65,7 @@ offers five minutes late, and 0.005 USDC of gas. USDC a week:
 
 Only after four weeks at 1,000 USDC that beat Blue after gas and landed between the two paper desks.
 The quoter refuses more than 1,000 USDC on purpose, so going further is a code change and a new review.
-Expect less for each dollar added: the backtest makes 14% to 43% a year on 10,000 USDC, and 8% to 16%
+Expect less for each dollar added: the backtest makes 14% to 36% a year on 10,000 USDC, and 8% to 16%
 on 50,000.
 
 ## What no test here covers
@@ -73,7 +73,7 @@ on 50,000.
 - **A default.** Borrowers on Base have cost lenders under a cent so far. The pilot accepts only BTC and ETH
   collateral, but up to half its money can be in one Market, and a default there could take all of that.
 - **A bug in Midnight itself**, or USDC losing its peg.
-- **Morpho's API lying.** The bot trusts it for rival prices and repayments. It never lends below the
-  rate worked out from Blue's, which comes from the same API.
+- **Morpho's API lying.** The bot trusts it for rival prices, resales, repayments and Blue's rate, and
+  has no second source. False ones could make it lend far too cheaply.
 - **The end of a Market.** The one that earned the most matured on 25 December 2026. Earlier ones were
   replaced by the next month's, and the desk moved with them, but nothing guarantees that.

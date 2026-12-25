@@ -119,4 +119,20 @@ describe('SimulatedDesk', () => {
     resumed.decide(view(T0 + 14_400));
     expect(resumed.resting).toMatchObject([{ rate: 0.12 }]);
   });
+
+  it('shares one cap among the buys it publishes together', () => {
+    const other = marketRecord({ id: `0x${'22'.repeat(32)}` });
+    const buy = { makerBuys: true, rate: 0.06, units: 1_000 };
+    const strategy = () => [MARKET, other.id].map((market) => ({ ...buy, market }));
+    const desk = new SimulatedDesk(
+      strategy,
+      { ...rules, latency: 0 },
+      { start: T0, markets: [...markets, other] },
+    );
+    desk.decide(view(T0));
+    desk.offer({ ...take(T0 + 60), units: 400 });
+    const [taken, left] = desk.resting;
+    expect(taken!.units).toBeLessThan(700);
+    expect(left!.units).toBe(taken!.units);
+  });
 });
