@@ -132,8 +132,10 @@ export const prepareSharedLadder = (parameters: {
   cancellationFits: (groupIds: readonly Hex[]) => boolean;
   callback: BuildLadderTreeParameters['callback'] | undefined;
   inflowReceiver?: Address;
+  /** How long offers last unless replaced; absent, until maturity. */
+  offerLifeSeconds?: bigint;
 }): PreparedSharedLadder => {
-  const { reading, request, maker } = parameters;
+  const { reading, request, maker, offerLifeSeconds } = parameters;
   const now = reading.block.timestamp;
   const holdings = deskHoldings(reading.ownership, request.deskId);
   const changed = new Set(Object.keys(request.components));
@@ -179,6 +181,7 @@ export const prepareSharedLadder = (parameters: {
       }),
       ...(ceiling === undefined ? {} : { ownBootstrapBuyTickCeiling: ceiling }),
       ...(config.sellOnlyFrom === undefined ? {} : { sellOnlyFrom: config.sellOnlyFrom }),
+      ...(offerLifeSeconds === undefined ? {} : { expiresBy: now + offerLifeSeconds }),
     };
   };
 

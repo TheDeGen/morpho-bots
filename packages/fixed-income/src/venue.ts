@@ -7,6 +7,7 @@ import type { CashMove, MarketRecord, PublicTake, TradeRecord } from './types';
 
 import { mapConcurrent, readAll, readApi } from './api';
 import { MorphoApiError } from './errors';
+import { YEAR } from './rates';
 
 /** The venue the desk trades: USDC loans on Base, idle cash in Blue's cbBTC/USDC Market. */
 export const VENUE = {
@@ -16,6 +17,7 @@ export const VENUE = {
 } as const;
 
 const USDC = 1e6;
+const WAD = 1e18;
 /** The Router lists no smaller offer, in USDC, though a filled one can shrink below it. */
 export const MINIMUM_LISTED = 10;
 /** What each take leaves in the transaction list, once per side. */
@@ -35,6 +37,7 @@ const marketSchema = z
     maturity: z.number(),
     listed: z.boolean(),
     tick_granularity: z.number(),
+    continuous_fee_rate: amount,
     total_units: amount,
     collaterals: z.array(z.object({ token: addressSchema })),
   })
@@ -43,6 +46,9 @@ const marketSchema = z
     maturity: market.maturity,
     listed: market.listed,
     tickGranularity: market.tick_granularity,
+    ...(market.continuous_fee_rate > 0
+      ? { lenderFee: (market.continuous_fee_rate * YEAR) / WAD }
+      : {}),
     totalUnits: market.total_units / USDC,
     collaterals: market.collaterals.map((collateral) => collateral.token),
   }));

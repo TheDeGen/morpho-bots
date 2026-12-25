@@ -21,7 +21,7 @@ The desk trades USDC loans on Base and keeps idle cash in Morpho Blue. It earns 
   any lender there to redeem a loan at par. Where at least `maximumOffer` waits, the desk lowers its
   `lendingEdge` to `coveredEdge` and redeems at once.
 
-It remembers recent takes in each Market, and lends more cheaply where loans have been reselling well.
+All its lending offers are one Midnight group and share one size. It remembers recent takes in each Market, and lends more cheaply where loans have been reselling well.
 
 [`strategy.ts`](../../packages/fixed-income/src/strategy.ts) holds the whole decision as a pure function from what the desk sees to the
 offers it wants. `DeskConfig` documents each setting, and [RESULTS.md](./RESULTS.md) what each was worth.
@@ -43,14 +43,16 @@ bun run desk paper paper-state --capital 10000
 
 - `collect` downloads every Market, take, and offer from the public API. It takes about ten minutes.
 - `backtest` prints the return beside what Blue alone would have paid.
-- `paper` reads the market every five minutes until stopped, and requotes at most every four hours. It
-  saves its state after each round and resumes from it. A `journal-DATE.ndjson.gz` for each day keeps
-  every book, take, and publication it saw; `zcat` reads it.
+- `paper` reads the market every five minutes until stopped, works out new prices every four hours, and
+  refills an offer that is nearly used up in between. It saves its state after each round and resumes
+  from it. A `journal-DATE.ndjson.gz` for each day keeps every book, take, and publication it saw;
+  `zcat` reads it.
 - `status` compares one or more paper desks with what Blue alone would have paid.
 - `evaluate` compares a strategy with the `baseline` on two-week periods, under each rival case.
 - `scan` looks through every book on every chain for offers worth taking now. It takes nothing.
 - `pilot` prints a configuration for trading the strategy with real money through the quoter, for at
-  most 1,000 USDC. [PILOT.md](./PILOT.md) says how to run it and what it can lose.
+  most 1,000 USDC. [PILOT.md](./PILOT.md) says how to run it and what it can lose, and
+  [READINESS.md](./READINESS.md) what to check first.
 - `calibrate` measures how much flow the best offer wins and how often beaten makers answer.
 
 `--rivals` sets how rivals treat the desk, from `passive` through `measured`, the default, and `active`

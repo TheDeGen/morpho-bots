@@ -18,6 +18,9 @@ import { LadderAdapterError } from '../../errors';
 import { cancellationFits } from '../../kernel';
 import { readPreparation, readSharedPreparation } from '../engine/quoter-sources';
 
+/** Time past the due date of competitive rates in which a live bot has replaced or withdrawn all. */
+const RENEWAL_SECONDS = 7_200;
+
 /** What one ladder replacement publishes, prepared against the complete book before any cancel. */
 export type LadderPreparation = {
   reconciliation: LadderBookReconciliation;
@@ -134,6 +137,10 @@ export const createProductionLadderAdapters = (
       marketIds: request.marketIds,
       atLeastBlock: BigInt(request.block),
     });
+    const requotes = request.marketIds.flatMap((marketId) => {
+      const { targetRate } = configs[marketId]!;
+      return targetRate.strategy === 'competitive' ? [targetRate.requoteSeconds] : [];
+    });
     const { publication, ...prepared } = prepareSharedLadder({
       reading,
       request,
@@ -144,6 +151,9 @@ export const createProductionLadderAdapters = (
       cancellationFits: (groups) => cancellationFits(config, groups),
       callback: config.callback,
       ...(context.inflowReceiver && { inflowReceiver: context.inflowReceiver }),
+      ...(requotes.length > 0 && {
+        offerLifeSeconds: BigInt(Math.min(...requotes) + RENEWAL_SECONDS),
+      }),
     });
     if (!publication) return prepared;
     const { tree, components } = publication;

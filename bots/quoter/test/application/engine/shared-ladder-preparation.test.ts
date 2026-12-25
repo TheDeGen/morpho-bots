@@ -103,6 +103,7 @@ const prepare = (
     cancellationFits?: (groups: readonly Hex[]) => boolean;
     configs?: Parameters<typeof prepareSharedLadder>[0]['configs'];
     callback?: Parameters<typeof prepareSharedLadder>[0]['callback'];
+    offerLifeSeconds?: bigint;
   } = {},
 ) =>
   prepareSharedLadder({
@@ -114,6 +115,7 @@ const prepare = (
     v0OfferGroupIds: [],
     cancellationFits: parameters.cancellationFits ?? (() => true),
     callback: parameters.callback,
+    ...(parameters.offerLifeSeconds && { offerLifeSeconds: parameters.offerLifeSeconds }),
   });
 
 describe('prepareSharedLadder', () => {
@@ -134,6 +136,20 @@ describe('prepareSharedLadder', () => {
         [true, 20n],
       ]);
     }
+  });
+
+  test('ends every offer by itself after the life it is given, and never after maturity', () => {
+    const sells = [{ index: 0, rateBps: 400n, assets: 10n }];
+    const components = {
+      buys: [quote(a, 'higher', buys), quote(b, 'higher', buys)],
+      [`sells:${a}`]: [quote(a, 'lower', sells)],
+    };
+    const expiries = (offerLifeSeconds: bigint) => {
+      const { offers } = prepare(components, { offerLifeSeconds }).publication!.tree;
+      return new Set(offers.map((offer) => offer.expiry));
+    };
+    expect(expiries(60n)).toEqual(new Set([NOW + 60n]));
+    expect(expiries(10n ** 9n)).toEqual(new Set([maturity]));
   });
 
   test('names the callback on every member’s buys with one market’s params, and on no sell', () => {

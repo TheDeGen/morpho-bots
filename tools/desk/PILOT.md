@@ -2,7 +2,7 @@
 
 The pilot trades the desk's strategy with real money, through [`bots/quoter`](../../bots/quoter). It
 answers what paper can't: how often the desk wins, and how rivals respond. Nothing here starts by
-itself.
+itself. Go through [READINESS.md](./READINESS.md) first.
 
 ## What it can lose
 
@@ -17,8 +17,11 @@ itself.
   when the chain can't be read.
 - **Loans take time to end.** After a stop, the wallet still holds its loans. They pay out at
   maturity, up to 120 days later, unless you resell them.
-- **A dead server leaves its offers live.** A normal stop withdraws them, but a power cut can't. They
-  can still be taken until you cancel them, as below.
+- **A dead server leaves its offers live for up to six hours.** A normal stop withdraws them, but a
+  power cut can't, and neither can a bot whose RPC has been down for ten minutes, which exits. Every
+  offer ends by itself six hours after it was published. Cancel them sooner as below.
+- **It lends only against BTC and ETH.** Where the wallet still has loans in any other Market, the pilot
+  sells or redeems them and lends no more.
 
 ## Before the first stage
 
@@ -37,7 +40,7 @@ one from Alchemy. The public endpoint is too slow for this.
      0xd6e70365C8E8DDa9a4ca662C07bbE663b017755E true YOUR_ADDRESS --rpc-url "$RPC_URL" --interactive
    ```
 
-4. Write the configuration for the Markets that traded most this week:
+4. Write the configuration for the BTC and ETH Markets that traded most this week:
 
    ```sh
    cd tools/desk
@@ -103,6 +106,7 @@ Never add `-v` to `down` while offers may be live: it erases the pilot's record 
 
 ## Judging it
 
-After two weeks at 1,000 USDC, compare it with the `normal` and `cautious` paper desks over the same
+At 1,000 USDC the backtest made about 6 USDC a week in the `cautious` case and 25 under `measured`
+rivals. After two weeks, compare the pilot with the `normal` and `cautious` paper desks over the same
 days. Raise the cap only if the pilot beat Blue after gas and landed between the two. If it did worse
 than `cautious`, the simulator is wrong about something, so find out what before adding money.

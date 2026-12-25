@@ -66,6 +66,12 @@ describe('lending', () => {
     expect(takenAt(cheap)).toBeGreaterThanOrEqual(fair - 1e-9);
   });
 
+  it('adds what the protocol charges lenders to its minimum', () => {
+    const bestBidTick = tickOf(0.01, true);
+    const { buy } = quotes(marketView({ bestBidTick, lenderFee: 0.01 }));
+    expect(takenAt(buy)).toBeGreaterThanOrEqual(minimum + 0.01 - 1e-9);
+  });
+
   it('asks the uncontested markup when nobody else bids', () => {
     const { buy } = quotes(marketView());
     expect(takenAt(buy)).toBeGreaterThanOrEqual(minimum + CONFIG.uncontestedMarkup);
@@ -82,6 +88,19 @@ describe('lending', () => {
     expect(quotes(marketView({ position: full })).buy).toBeUndefined();
     expect(quotes(marketView(), { cash: 5 }).buy).toBeUndefined();
     expect(quotes(marketView({ secondsToMaturity: 60 })).buy).toBeUndefined();
+  });
+
+  it('offers what the fullest Market has room for in all of them, and leaves out one nearly full', () => {
+    const sizes = (held: number) => {
+      const full = marketView({ position: { units: held, value: held } });
+      const markets = [full, marketView({ id: `0x${'22'.repeat(32)}` })];
+      const buys = strategy(deskView(full, { cash: 10_000, markets })).filter(
+        (one) => one.makerBuys,
+      );
+      return buys.map((quote) => Math.round(quote.units * tickPrice(rateTick(quote, SECONDS, 4))));
+    };
+    expect(sizes(3_000)).toEqual([2_000, 2_000]);
+    expect(sizes(3_800)).toEqual([5_000]);
   });
 
   it('does not cross a resting sell offer', () => {

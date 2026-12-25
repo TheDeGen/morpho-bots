@@ -183,8 +183,9 @@ const runPilot = async (maker: string, { capital }: Options) => {
     readDamaged(open),
   ]);
   const markets = pilotMarkets(all, { takes, held, damaged, now });
-  if (markets.length < 2) throw new DeskUsageError('fewer than two Markets traded this week');
-  log(pilotConfig(markets, { maker: getAddress(maker), capital }));
+  if (markets.lending.length < 2)
+    throw new DeskUsageError('fewer than two Markets traded this week');
+  log(pilotConfig(markets, { maker: getAddress(maker), capital, now }));
 };
 
 const runScan = async ({ capital, strategy }: Options) => {

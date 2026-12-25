@@ -95,9 +95,114 @@ strategies, which takes `baseline` to 25.5% under `measured` rivals and 7.5% in 
 Requoting hourly instead of every four hours was tried again on top of this. It hurt the worst period
 and the `cautious` case, so it was dropped again.
 
+## Trading faster
+
+Two things changed in the simulator first, and every figure in this section and the next includes them
+unless it says otherwise. They make it act as the live bot does:
+
+- **All lending offers share one size**, that of the Market with the least room, unless that Market is
+  nearly full. The tables above sized each Market by itself, which lent more than the bot can.
+- **It looks at the market every 5 minutes, not every 15.** Together they took 10,000 USDC under
+  `measured` rivals from 43% a year to 36%.
+
+Starting a period a few hours later moves its result by a few points, so these are averages over three
+start times.
+
+Refilling republishes an offer once under a quarter of it is left, instead of leaving it nearly empty
+for up to four hours. It keeps the standing price until new ones are due.
+
+| Rivals     | Without, middle | average | With, middle | average |
+| ---------- | --------------- | ------- | ------------ | ------- |
+| `measured` | 40.3%           | 41.3%   | 44.0%        | 54.5%   |
+| `active`   | 34.8%           | 36.2%   | 36.1%        | 42.9%   |
+| `cautious` | 10.4%           | 11.1%   | 10.4%        | 11.2%   |
+
+It is **kept**. It helps small sums most: over the whole of August to December it took 1,000 USDC from
+65% to 119% under `measured` rivals, but 10,000 USDC only from 33% to 36%. In the `cautious` case it
+changes nothing. It takes 7 to 10 publications a day, not 6.
+
+Three more ideas were tried on top of it. These runs came before the two changes above, and
+their refills also took new prices, so compare them only with each other. The last columns are one run from 1 August to 22 December, above Blue.
+
+| Setting                                    | `measured` middle | average | whole run | `cautious` middle | average | whole run |
+| ------------------------------------------ | ----------------- | ------- | --------- | ----------------- | ------- | --------- |
+| Refilling alone                            | 45.4%             | 55.2%   | 38.6%     | 11.3%             | 11.0%   | 9.0%      |
+| Answering a rival within minutes           | 45.2%             | 55.6%   | 37.6%     | 10.9%             | 11.2%   | 9.4%      |
+| Lending more cheaply where borrowers repay | 46.3%             | 52.3%   | 35.1%     | 11.4%             | 12.2%   | 9.4%      |
+
+- **Answering rivals: dropped.** It lowered the middle in both cases.
+- **Preferring Markets where borrowers repay early (`repaidPull` 0.25): dropped, against the rule
+  above.** It passed on the middle period by about a point, but lost 3 points on the average and on
+  the whole run under `measured` rivals, and a milder setting of 0.1 lowered the middle. That looks
+  like luck. It did help in the `cautious` and `active` cases, so it is worth another look on new data.
+- **Keeping a fifth to a half of the money back for repaid cash: dropped.** It lowered the middle in
+  every case, from a single start time.
+- **Racing for repaid cash: not built.** Borrowers repaid 10.3 million USDC early after 31 August. Only
+  8% of it was withdrawn within 15 minutes, and a third within six hours, so checking every few minutes
+  is enough. What limits the desk is money: in September and October it had almost none left to lend
+  for about half the time that such cash was waiting.
+
+One continuous run from 1 August to 22 December, a year, with refilling:
+
+| Capital | `measured` | `cautious` | Blue |
+| ------- | ---------- | ---------- | ---- |
+| 1,000   | 119.3%     | 30.0%      | 4.6% |
+| 10,000  | 35.7%      | 14.1%      | 4.6% |
+| 25,000  | 24.7%      | 10.5%      | 4.6% |
+| 50,000  | 16.1%      | 8.1%       | 4.6% |
+
+Small sums earn high rates because little money is enough to catch the best trades. Those trades don't
+grow with it.
+
+## Trying to break it
+
+One run from 1 August to 22 December, a year, with one thing changed at a time.
+
+| What changes                                    | 1,000: `measured` | `cautious` | 10,000: `measured` | `cautious` |
+| ----------------------------------------------- | ----------------- | ---------- | ------------------ | ---------- |
+| Nothing                                         | 119.3%            | 30.0%      | 35.7%              | 14.1%      |
+| Only the six busiest Markets, as the pilot does | 116.7%            | 28.4%      | 33.1%              | 13.7%      |
+| Its five largest counterparties never came      | 97.2%             | 27.8%      | 27.6%              | 13.8%      |
+| Half the trades                                 | 70.1%             | 23.2%      | 29.1%              | 11.2%      |
+| Half the early repayments                       | 36.8%             | 12.1%      | 19.5%              | 9.5%       |
+| No early repayments                             | 26.6%             | 6.0%       | 16.5%              | 6.3%       |
+| Offers live after 15 minutes, not one           | 110.5%            | 28.7%      | 40.6%              | 14.1%      |
+| Down for a day every week                       | 91.1%             | 25.6%      | 31.3%              | 12.8%      |
+| Gas at 0.20 USDC a publication                  | 14.5%             | -28.9%     | 26.6%              | 8.9%       |
+
+- **Early repayments matter most.** They are more than half of the profit in every case. "Half" leaves every other
+  lender's withdrawals as they were, so it is harsher than it sounds.
+- **Profit comes in bursts.** Ten days made about 60% of it at both sizes under `measured` rivals.
+- **By chance alone, a year at 10,000 USDC** would land between 17% and 59% under `measured` rivals and
+  10% and 18% in the `cautious` case, nine times in ten. That resamples these months by the week, so it
+  can't show a different kind of market.
+- **No setting is on a knife's edge.** Changing any of ten by half, up or down, left at least 34.9% and
+  9.5% at 10,000 USDC. At 1,000 the worst were 85.1% and 23.0%.
+- **BTC and ETH collateral alone loses nothing.** A Market backed by savUSD was among the busiest
+  in the two months to 22 December, but the desk made almost nothing in it. The pilot now leaves such Markets out.
+
+**Gas** was assumed to be 0.02 USDC. Three publications by others on 25 December cost 0.001 to 0.002, and
+the desk's also cancel what they replace. Base's fee had stayed near its floor since March. Reaching 0.20 would take a fee last seen in early 2024.
+
+## Other chains
+
+Every take on all six chains, through 25 December, in the last 30 days:
+
+| Where           | Volume      | Takes | Takers |
+| --------------- | ----------- | ----- | ------ |
+| Ethereum, USDC  | 26,475,000  | 84    | 29     |
+| Base, USDC      | 4,075,000   | 9,739 | 1,562  |
+| Ethereum, USDT  | 101,000     | 1     | 1      |
+| Everything else | under 1,000 | 6     | -      |
+
+**Ethereum: no.** A few large parties trade with each other there. Replayed from October, before the
+simulator changes above, the desk made
+2 to 13 fills and 2.4% to 4.4% a year with gas at 0.10 USDC, against 4.3% in Blue. At 1 USDC a
+publication, 10,000 USDC lost 16% to 18%.
+
 ## How far to trust this
 
-These eight periods were used to choose among roughly 150 settings, so expect less than they show. The
+These eight periods were used to choose among roughly 180 settings, so expect less than they show. The
 held-back data is the fair test.
 
 ## Other opportunities
@@ -138,13 +243,8 @@ from 2020. These were one-off studies outside `tools/desk`: nothing here is buil
 reproduces it. "Hedged" means long BTC and short the same amount of BTC perpetuals, which earns the
 funding that longs pay.
 
-**How much money the lending desk can use.** One continuous run from 1 August to 22 December, a year:
-
-| Capital | `measured` | `cautious` | Blue |
-| ------- | ---------- | ---------- | ---- |
-| 10,000  | 34.1%      | 13.8%      | 4.6% |
-| 25,000  | 21.9%      | 10.6%      | 4.6% |
-| 50,000  | 14.4%      | 8.2%       | 4.6% |
+The lending desk earns less the more money it has, as [the table above](#trading-faster) shows, so these
+were tested as uses for the rest.
 
 **Earning funding, hedged: yes, for money the desk can't use.** Return a year, always invested:
 

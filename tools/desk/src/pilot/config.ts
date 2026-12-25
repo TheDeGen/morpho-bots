@@ -2,6 +2,7 @@ import type { LoanMarket, MarketRecord, PublicTake } from '@repo/fixed-income';
 import type { Address } from 'viem';
 
 import { CONFIGS, VENUE } from '@repo/fixed-income';
+import { getAddress } from 'viem';
 
 import { DeskUsageError } from '../errors';
 
@@ -11,6 +12,13 @@ const USDC = 1e6;
 /** Shortest and longest time to maturity worth configuring a Market for, in days. */
 const DAYS = { least: 4, most: CONFIGS.demand.maximumDays };
 const MARKETS = 6;
+/** What may back the pilot's loans: no other token's price or oracle is worth trusting unattended. */
+const COLLATERALS: ReadonlySet<Address> = new Set([
+  VENUE.loanToken,
+  /** cbBTC and WETH. */
+  getAddress('0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf'),
+  getAddress('0x4200000000000000000000000000000000000006'),
+]);
 /** Units that rounding leaves behind, too few to matter. */
 const DUST = 0.01;
 const MIDNIGHT = '0xAdedD8ab6dE832766Fedf0FaC4992E5C4D3EA18A';
@@ -18,10 +26,16 @@ const ECRECOVER_RATIFIER = '0xd6e70365C8E8DDa9a4ca662C07bbE663b017755E';
 /** Share of the starting capital that may be lost before the pilot stops. */
 const LOSS_LIMIT = 0.05;
 
+/** The Markets a pilot lends in, and those in which it only sells the loans it still has. */
+type PilotMarkets<Market extends LoanMarket = LoanMarket> = {
+  lending: readonly Market[];
+  reselling: readonly Market[];
+};
+
 /**
- * The Markets a pilot should trade: the listed ones that saw the most public trading, busiest first,
- * then any other in which `held` says the maker has loans, since the quoter counts and resells only
- * what it is configured for.
+ * The Markets a pilot should trade: the listed ones backed by BTC or ETH that saw the most public
+ * trading, busiest first, then any other in which `held` says the maker has loans, since the quoter
+ * counts and resells only what it is configured for.
  * @throws DeskUsageError while the maker still holds a loan that matured, which only the running
  * configuration redeems.
  */
@@ -34,7 +48,7 @@ export const pilotMarkets = (
     damaged: ReadonlySet<string>;
     now: number;
   },
-): MarketRecord[] => {
+): PilotMarkets<MarketRecord> => {
   const { takes, held, damaged, now } = seen;
   const holds = ({ id }: MarketRecord) => (held.get(id) ?? 0) > DUST;
   const due = markets.filter((market) => holds(market) && market.maturity <= now + HOUR);
@@ -50,9 +64,11 @@ export const pilotMarkets = (
   const busiest = markets
     .filter(({ maturity }) => maturity >= earliest && maturity <= latest)
     .filter((market) => market.listed && !damaged.has(market.id) && traded(market) > 0)
+    .filter(({ collaterals }) => collaterals.every((token) => COLLATERALS.has(token)))
     .toSorted((left, right) => traded(right) - traded(left))
     .slice(0, MARKETS);
-  return [...busiest, ...markets.filter((market) => holds(market) && !busiest.includes(market))];
+  const reselling = markets.filter((market) => holds(market) && !busiest.includes(market));
+  return { lending: busiest, reselling };
 };
 
 const raw = (dollars: number) => `'${Math.round(dollars * USDC)}'`;
@@ -63,8 +79,8 @@ const utc = (time: number) => `${new Date(time * 1000).toISOString().slice(0, 19
  * and the key.
  */
 export const pilotConfig = (
-  markets: readonly LoanMarket[],
-  { maker, capital }: { maker: Address; capital: number },
+  { lending, reselling }: PilotMarkets,
+  { maker, capital, now }: { maker: Address; capital: number; now: number },
 ) => `# Written by \`desk pilot\`. The quoter reads RPC_URL and MAKER_PRIVATE_KEY from its environment.
 chain:
   id: ${VENUE.chainId}
@@ -83,7 +99,7 @@ apis:
 
 markets:
   allowlist:
-${markets.map(({ id }) => `    - '${id}'`).join('\n')}
+${[...lending, ...reselling].map(({ id }) => `    - '${id}'`).join('\n')}
 
 setup:
   nativeReserveWei: '500000000000000'
@@ -124,10 +140,13 @@ ladder:
   maximumRateBps: '5000'
   loopIntervalSeconds: '60'
   markets:
-${markets
-  .map(
-    ({ id, maturity }) =>
-      `    - marketId: '${id}'\n      sellOnlyFrom: '${utc(maturity - CONFIGS.demand.minimumDays * DAY)}'`,
-  )
+${[
+  ...lending.map(({ id, maturity }) => ({
+    id,
+    from: maturity - CONFIGS.demand.minimumDays * DAY,
+  })),
+  ...reselling.map(({ id }) => ({ id, from: now })),
+]
+  .map(({ id, from }) => `    - marketId: '${id}'\n      sellOnlyFrom: '${utc(from)}'`)
   .join('\n')}
 `;

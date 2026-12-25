@@ -28,6 +28,8 @@ export type MarketView = {
   resale?: Flow;
   /** Cash borrowers repaid early, for which a loan here can be redeemed at par today. */
   redeemable?: number;
+  /** Yearly share of a loan that the protocol charges its lender, absent while it charges none. */
+  lenderFee?: number;
 };
 
 /** Everything a strategy decides from, all observable at `time`. */
@@ -46,7 +48,13 @@ export type DeskView = {
 export type Strategy = (view: DeskView) => DeskQuote[];
 
 /** What pricing needs to know of a Market. */
-export type LoanMarket = { id: Hex; maturity: number; tickGranularity: number };
+export type LoanMarket = {
+  id: Hex;
+  maturity: number;
+  tickGranularity: number;
+  /** Yearly share of a loan that the protocol charges its lender, absent while it charges none. */
+  lenderFee?: number;
+};
 
 /** A take of somebody else's public offer. Whoever quoted better would have won it instead. */
 export type PublicTake = {

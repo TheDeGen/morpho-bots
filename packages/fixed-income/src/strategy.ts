@@ -106,7 +106,7 @@ const expectedResaleGain = (view: DeskView, market: MarketView, config: DeskConf
 const lendTick = (view: DeskView, market: MarketView, config: DeskConfig) => {
   const { secondsToMaturity: seconds, tickGranularity: spacing } = market;
   const pull = config.resalePull * expectedResaleGain(view, market, config);
-  const fair = fairRate(view, config, seconds);
+  const fair = fairRate(view, config, seconds) + (market.lenderFee ?? 0);
   const usual = fair + config.lendingEdge - pull;
   const isCovered = (market.redeemable ?? 0) >= config.maximumOffer;
   const minimum = isCovered ? Math.min(usual, fair + config.coveredEdge) : usual;
@@ -137,11 +137,26 @@ export const quotedTicks = (view: DeskView, market: MarketView, config: DeskConf
   resell: resaleTick(view, market, config),
 });
 
+/** One over the share of the roomiest Market's room below which another leaves the shared buys. */
+const FULL_DIVISOR = 4;
+
+/**
+ * The size every buy shares. The quoter publishes them as one group with one cap, so the Market with
+ * the least room sets it, unless that Market is so full that it is left out.
+ */
+const sharedBuy = (rooms: ReadonlyMap<string, number>, minimum: number) => {
+  const largest = Math.max(0, ...rooms.values());
+  const buyers = new Map(
+    [...rooms].filter(([, room]) => room >= minimum && room * FULL_DIVISOR >= largest),
+  );
+  return { buyers, size: Math.min(...buyers.values()) };
+};
+
 /**
  * The desk's strategy: lend a little better than the best rival while the rate still beats Blue by
  * the configured edge, and resell held loans to lenders who accept less.
  * @remarks Every buy draws on the same cash, so buys can add up to more than the desk holds. One
- * Midnight group caps them all at the shared budget.
+ * Midnight group caps them all, as {@link sharedBuy} says.
  */
 export const deskStrategy =
   (config: DeskConfig): Strategy =>
@@ -158,14 +173,24 @@ export const deskStrategy =
       const rate = holdingRate(offer, market.secondsToMaturity, market.tickGranularity);
       quotes.push({ market: market.id, makerBuys: offer.makerBuys, rate, units });
     };
-    for (const market of view.markets) {
+    const open = view.markets.flatMap((market) => {
       const days = market.secondsToMaturity / DAY;
-      if (days < config.minimumDays) continue;
-      const marketRoom = view.equity * config.maximumMarketShare - market.position.value;
-      const size = Math.min(room, marketRoom, config.maximumOffer);
+      if (days < config.minimumDays) return [];
       const { lend, resell } = quotedTicks(view, market, config);
       const crosses = market.bestAskTick !== undefined && lend >= market.bestAskTick;
-      if (days <= config.maximumDays && !crosses)
+      return [{ market, lend, resell, lends: days <= config.maximumDays && !crosses }];
+    });
+    const rooms = new Map(
+      open
+        .filter(({ lends }) => lends)
+        .map(({ market }) => {
+          const marketRoom = view.equity * config.maximumMarketShare - market.position.value;
+          return [market.id, Math.min(room, marketRoom, config.maximumOffer)];
+        }),
+    );
+    const { buyers, size } = sharedBuy(rooms, config.minimumOffer);
+    for (const { market, lend, resell } of open) {
+      if (buyers.has(market.id))
         push(market, { tick: lend, makerBuys: true }, size / tickPrice(lend));
       if (market.position.units > 0)
         push(market, { tick: resell, makerBuys: false }, market.position.units);

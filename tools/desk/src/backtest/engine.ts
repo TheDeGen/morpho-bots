@@ -16,6 +16,8 @@ const PASSIVE: DeskRules = {
   response: { buy: NO_ANSWER, sell: NO_ANSWER },
   gas: 0.02,
   requoteInterval: 4 * HOUR,
+  refillShare: 0.25,
+  refillInterval: HOUR / 12,
   redemptionDelay: 2 * HOUR,
   rivalTicks: 0,
   rivalReaction: 0,

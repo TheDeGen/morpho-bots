@@ -174,6 +174,7 @@ distinct port.
 | 8553 | Quoter market lens fork           |
 | 8556 | Quoter callback lend fork         |
 | 8558 | Quoter competitive ladder fork    |
+| 8559 | Quoter competitive failures fork  |
 
 ### Test quality
 
