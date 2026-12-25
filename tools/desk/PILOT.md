@@ -2,7 +2,7 @@
 
 The pilot trades the desk's strategy with real money, through [`bots/quoter`](../../bots/quoter). It
 answers what paper can't: how often the desk wins, and how rivals respond. Nothing here starts by
-itself.
+itself. Go through [READINESS.md](./READINESS.md) first.
 
 ## What it can lose
 
@@ -17,8 +17,10 @@ itself.
   when the chain can't be read.
 - **Loans take time to end.** After a stop, the wallet still holds its loans. They pay out at
   maturity, up to 120 days later, unless you resell them.
-- **A dead server leaves its offers live.** A normal stop withdraws them, but a power cut can't. They
-  can still be taken until you cancel them, as below.
+- **A dead server leaves its offers live for up to six hours.** A normal stop withdraws them, but a
+  power cut can't, and neither can a bot whose RPC has been down for ten minutes, which exits. Every
+  offer ends by itself two hours after the bot should have renewed it. Cancel them sooner as below.
+- **It lends only against BTC and ETH.** `desk pilot` leaves out Markets with any other collateral.
 
 ## Before the first stage
 
@@ -37,7 +39,7 @@ one from Alchemy. The public endpoint is too slow for this.
      0xd6e70365C8E8DDa9a4ca662C07bbE663b017755E true YOUR_ADDRESS --rpc-url "$RPC_URL" --interactive
    ```
 
-4. Write the configuration for the Markets that traded most this week:
+4. Write the configuration for the BTC and ETH Markets that traded most this week:
 
    ```sh
    cd tools/desk

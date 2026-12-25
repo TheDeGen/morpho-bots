@@ -51,7 +51,8 @@ bun run desk paper paper-state --capital 10000
 - `evaluate` compares a strategy with the `baseline` on two-week periods, under each rival case.
 - `scan` looks through every book on every chain for offers worth taking now. It takes nothing.
 - `pilot` prints a configuration for trading the strategy with real money through the quoter, for at
-  most 1,000 USDC. [PILOT.md](./PILOT.md) says how to run it and what it can lose.
+  most 1,000 USDC. [PILOT.md](./PILOT.md) says how to run it and what it can lose, and
+  [READINESS.md](./READINESS.md) what to check first.
 - `calibrate` measures how much flow the best offer wins and how often beaten makers answer.
 
 `--rivals` sets how rivals treat the desk, from `passive` through `measured`, the default, and `active`

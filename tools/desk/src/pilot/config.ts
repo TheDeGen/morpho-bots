@@ -2,6 +2,7 @@ import type { LoanMarket, MarketRecord, PublicTake } from '@repo/fixed-income';
 import type { Address } from 'viem';
 
 import { CONFIGS, VENUE } from '@repo/fixed-income';
+import { getAddress } from 'viem';
 
 import { DeskUsageError } from '../errors';
 
@@ -11,6 +12,13 @@ const USDC = 1e6;
 /** Shortest and longest time to maturity worth configuring a Market for, in days. */
 const DAYS = { least: 4, most: CONFIGS.demand.maximumDays };
 const MARKETS = 6;
+/** What may back the pilot's loans: no other token's price or oracle is worth trusting unattended. */
+const COLLATERALS: ReadonlySet<Address> = new Set([
+  VENUE.loanToken,
+  /** cbBTC and WETH. */
+  getAddress('0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf'),
+  getAddress('0x4200000000000000000000000000000000000006'),
+]);
 /** Units that rounding leaves behind, too few to matter. */
 const DUST = 0.01;
 const MIDNIGHT = '0xAdedD8ab6dE832766Fedf0FaC4992E5C4D3EA18A';
@@ -19,9 +27,9 @@ const ECRECOVER_RATIFIER = '0xd6e70365C8E8DDa9a4ca662C07bbE663b017755E';
 const LOSS_LIMIT = 0.05;
 
 /**
- * The Markets a pilot should trade: the listed ones that saw the most public trading, busiest first,
- * then any other in which `held` says the maker has loans, since the quoter counts and resells only
- * what it is configured for.
+ * The Markets a pilot should trade: the listed ones backed by BTC or ETH that saw the most public
+ * trading, busiest first, then any other in which `held` says the maker has loans, since the quoter
+ * counts and resells only what it is configured for.
  * @throws DeskUsageError while the maker still holds a loan that matured, which only the running
  * configuration redeems.
  */
@@ -50,6 +58,7 @@ export const pilotMarkets = (
   const busiest = markets
     .filter(({ maturity }) => maturity >= earliest && maturity <= latest)
     .filter((market) => market.listed && !damaged.has(market.id) && traded(market) > 0)
+    .filter(({ collaterals }) => collaterals.every((token) => COLLATERALS.has(token)))
     .toSorted((left, right) => traded(right) - traded(left))
     .slice(0, MARKETS);
   return [...busiest, ...markets.filter((market) => holds(market) && !busiest.includes(market))];

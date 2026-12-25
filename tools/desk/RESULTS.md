@@ -145,6 +145,51 @@ One continuous run from 1 August to 22 December, a year, with refilling:
 Small sums earn high rates because little money is enough to catch the best trades. Those trades don't
 grow with it.
 
+## Trying to break it
+
+One run from 1 August to 22 December, a year, with one thing changed at a time.
+
+| What changes                               | 1,000: `measured` | `cautious` | 10,000: `measured` | `cautious` |
+| ------------------------------------------ | ----------------- | ---------- | ------------------ | ---------- |
+| Nothing                                    | 128.8%            | 29.9%      | 43.2%              | 14.1%      |
+| Only the six busiest Markets               | 122.7%            | 28.1%      | 40.6%              | 13.6%      |
+| Its five largest counterparties never came | 103.4%            | 26.8%      | 33.5%              | 13.5%      |
+| Half the trades                            | 72.9%             | 21.6%      | 28.7%              | 11.6%      |
+| Half the early repayments                  | 37.5%             | 11.2%      | 19.8%              | 9.1%       |
+| No early repayments                        | 26.9%             | 5.8%       | 16.5%              | 6.3%       |
+| Offers live after 15 minutes, not one      | 109.0%            | 29.2%      | 41.6%              | 13.9%      |
+| Down for a day every week                  | 97.3%             | 25.4%      | 35.6%              | 12.9%      |
+| Gas at 0.20 USDC a publication             | 33.2%             | -27.7%     | 33.8%              | 8.8%       |
+
+- **Early repayments matter most.** They are more than half of the profit in every case. "Half" leaves every other
+  lender's withdrawals as they were, so it is harsher than it sounds.
+- **Profit comes in bursts.** Ten days made over half of it at both sizes under `measured` rivals.
+- **By chance alone, a year at 10,000 USDC** would land between 23% and 67% under `measured` rivals and
+  10% and 19% in the `cautious` case, nine times in ten. That resamples these months by the week, so it
+  can't show a different kind of market.
+- **No setting is on a knife's edge.** Changing any of ten by half, up or down, left at least 34.9% and
+  9.5% at 10,000 USDC. At 1,000 the worst were 85.0% and 22.5%.
+- **BTC and ETH collateral alone loses nothing.** A Market backed by savUSD was among the busiest
+  in the two months to 22 December, but the desk made almost nothing in it. The pilot now leaves such Markets out.
+
+**Gas** was assumed to be 0.02 USDC. Three publications by others on 25 December cost 0.001 to 0.002, and
+the desk's also cancel what they replace. Base's fee had stayed near its floor since March. Reaching 0.20 would take a fee last seen in early 2024.
+
+## Other chains
+
+Every take on all six chains, through 25 December, in the last 30 days:
+
+| Where           | Volume      | Takes | Takers |
+| --------------- | ----------- | ----- | ------ |
+| Ethereum, USDC  | 26,475,000  | 84    | 29     |
+| Base, USDC      | 4,075,000   | 9,739 | 1,562  |
+| Ethereum, USDT  | 101,000     | 1     | 1      |
+| Everything else | under 1,000 | 6     | -      |
+
+**Ethereum: no.** A few large parties trade with each other there. Replayed from October, the desk made
+2 to 13 fills and 2.4% to 4.4% a year with gas at 0.10 USDC, against 4.3% in Blue. At 1 USDC a
+publication, 10,000 USDC lost 16% to 18%.
+
 ## How far to trust this
 
 These eight periods were used to choose among roughly 170 settings, so expect less than they show. The

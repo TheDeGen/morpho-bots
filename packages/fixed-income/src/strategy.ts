@@ -106,7 +106,7 @@ const expectedResaleGain = (view: DeskView, market: MarketView, config: DeskConf
 const lendTick = (view: DeskView, market: MarketView, config: DeskConfig) => {
   const { secondsToMaturity: seconds, tickGranularity: spacing } = market;
   const pull = config.resalePull * expectedResaleGain(view, market, config);
-  const fair = fairRate(view, config, seconds);
+  const fair = fairRate(view, config, seconds) + (market.lenderFee ?? 0);
   const usual = fair + config.lendingEdge - pull;
   const isCovered = (market.redeemable ?? 0) >= config.maximumOffer;
   const minimum = isCovered ? Math.min(usual, fair + config.coveredEdge) : usual;

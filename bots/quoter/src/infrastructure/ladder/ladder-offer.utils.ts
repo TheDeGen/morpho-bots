@@ -42,6 +42,8 @@ export type BuildLadderTreeParameters = {
   debt?: LadderDebtConfig;
   /** The market's `sellOnlyFrom`; every buy expires before it, and none is signed while sell-only. */
   sellOnlyFrom?: bigint;
+  /** When every offer ends unless replaced first, so that a dead bot's offers don't outlive it. */
+  expiresBy?: bigint;
   /** The configured Blue callback; every buy names it, with its market's params as data. */
   callback?: Pick<BlueCallbackConfig, 'address' | 'marketParams'>;
   /**
@@ -161,18 +163,24 @@ const mergedSideTicks = (
   return { entries: [...merged.values()], clearedByBook };
 };
 
-const buyExpiry = ({ market, now, sellOnlyFrom }: BuildLadderTreeParameters) => {
+/** Maturity, or an earlier `expiresBy`. */
+const latestExpiry = ({ market, expiresBy }: BuildLadderTreeParameters) => {
   const maturity = BigInt(market.params.maturity);
-  if (sellOnlyFrom === undefined) return maturity;
+  return expiresBy === undefined ? maturity : bigintMin(expiresBy, maturity);
+};
+
+const buyExpiry = (parameters: BuildLadderTreeParameters) => {
+  const { now, sellOnlyFrom } = parameters;
+  const latest = latestExpiry(parameters);
+  if (sellOnlyFrom === undefined) return latest;
   if (isSellOnly(sellOnlyFrom, now)) throw new LadderAdapterError('sell-only');
-  return bigintMin(sellOnlyFrom - 1n, maturity);
+  return bigintMin(sellOnlyFrom - 1n, latest);
 };
 
 const sellExpiry = (parameters: BuildLadderTreeParameters) => {
-  const maturity = BigInt(parameters.market.params.maturity);
-  if (parameters.quote.debtCapable !== true) return maturity;
+  if (parameters.quote.debtCapable !== true) return latestExpiry(parameters);
   if (parameters.debt === undefined) throw new LadderAdapterError('configuration');
-  return borrowingCutoff(parameters.debt, maturity);
+  return borrowingCutoff(parameters.debt, BigInt(parameters.market.params.maturity));
 };
 
 /**

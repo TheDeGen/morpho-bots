@@ -66,6 +66,12 @@ describe('lending', () => {
     expect(takenAt(cheap)).toBeGreaterThanOrEqual(fair - 1e-9);
   });
 
+  it('adds what the protocol charges lenders to its minimum', () => {
+    const bestBidTick = tickOf(0.01, true);
+    const { buy } = quotes(marketView({ bestBidTick, lenderFee: 0.01 }));
+    expect(takenAt(buy)).toBeGreaterThanOrEqual(minimum + 0.01 - 1e-9);
+  });
+
   it('asks the uncontested markup when nobody else bids', () => {
     const { buy } = quotes(marketView());
     expect(takenAt(buy)).toBeGreaterThanOrEqual(minimum + CONFIG.uncontestedMarkup);

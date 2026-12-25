@@ -53,6 +53,19 @@ it('leaves out Markets that lost money to bad debt', () => {
   expect(pilotMarkets(markets, { ...none, ...seen })).toEqual([markets[1]]);
 });
 
+it('leaves out Markets backed by anything but BTC, ETH or USDC', () => {
+  const [cbBtc, savUsd] = [
+    getAddress('0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf'),
+    getAddress(pad('0x5a', { size: 20 })),
+  ];
+  const markets = [
+    { ...market(1, 30), collaterals: [cbBtc] },
+    { ...market(2, 30), collaterals: [cbBtc, savUsd] },
+  ];
+  const picked = pilotMarkets(markets, { ...none, takes: [take(1, 10), take(2, 99)] });
+  expect(picked).toEqual([markets[0]]);
+});
+
 describe('pilotConfig', () => {
   const maker = getAddress(pad('0xc3', { size: 20 }));
   const config = pilotConfig([market(1, 30), market(2, 60)], { maker, capital: 1_000 });
